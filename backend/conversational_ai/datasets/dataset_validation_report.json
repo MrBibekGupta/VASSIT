@@ -1,0 +1,77 @@
+{
+  "dataset_file": "D:\\code test 1\\VA Assist\\backend\\conversational_ai\\datasets\\conversations.jsonl",
+  "validation_status": "PASSED",
+  "criteria_evaluations": {
+    "has_minimum_5555_examples": {
+      "required": 5555,
+      "actual": 5775,
+      "passed": true
+    },
+    "zero_duplicate_ids": {
+      "duplicates_found": 0,
+      "passed": true
+    },
+    "zero_duplicate_questions": {
+      "duplicates_found": 0,
+      "passed": true
+    },
+    "all_35_categories_represented": {
+      "total_categories": 35,
+      "represented_categories": 35,
+      "passed": true
+    },
+    "zero_schema_errors": {
+      "error_count": 0,
+      "passed": true
+    }
+  },
+  "statistics": {
+    "total_lines_read": 5775,
+    "valid_primary_examples": 5775,
+    "unique_ids_count": 5775,
+    "unique_questions_count": 5775,
+    "total_categories": 35
+  },
+  "category_distribution": {
+    "english_grammar": 165,
+    "follow_up_questions": 165,
+    "health_wellbeing": 165,
+    "current_information": 165,
+    "vocabulary": 165,
+    "recommendations": 165,
+    "everyday_decisions": 165,
+    "nepali_conversations": 165,
+    "artificial_intelligence": 165,
+    "food_cooking": 165,
+    "personal_assistance": 165,
+    "science": 165,
+    "nepal_knowledge": 165,
+    "travel_tourism": 165,
+    "history": 165,
+    "everyday_topics": 165,
+    "countries_governments": 165,
+    "translation": 165,
+    "writing_assistance": 165,
+    "geography": 165,
+    "programming": 165,
+    "problem_solving": 165,
+    "education": 165,
+    "comparisons": 165,
+    "sports": 165,
+    "entertainment": 165,
+    "greetings": 165,
+    "mathematics": 165,
+    "daily_conversations": 165,
+    "professional_communication": 165,
+    "clarification_requests": 165,
+    "general_knowledge": 165,
+    "technology": 165,
+    "computers_troubleshooting": 165,
+    "business_management": 165
+  },
+  "language_distribution": {
+    "en": 5610,
+    "Nepali/Mixed": 165
+  },
+  "errors_sample": []
+}

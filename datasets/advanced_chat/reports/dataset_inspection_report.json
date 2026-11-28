@@ -1,0 +1,38 @@
+{
+  "raw_counts": {
+    "oasst1": 3,
+    "dolly_15k": 3,
+    "ultrachat": 1,
+    "nepali_aya_curated": 4
+  },
+  "cleaned_counts": {
+    "oasst1": 3,
+    "dolly_15k": 3,
+    "ultrachat": 1,
+    "nepali_aya_curated": 4
+  },
+  "rejected_counts": {},
+  "languages": {
+    "en": 8,
+    "ne": 2,
+    "mul": 1
+  },
+  "licenses": {},
+  "license_warnings": [
+    {
+      "dataset": "Stanford Alpaca",
+      "license": "CC BY-NC 4.0",
+      "status": "EXCLUDED from commercial release (Non-commercial constraint and OpenAI ToS restriction)"
+    },
+    {
+      "dataset": "ShareGPT",
+      "license": "Unverified / Contaminated",
+      "status": "EXCLUDED from clean release (Direct scrape of ChatGPT violates OpenAI ToS section 2(c))"
+    }
+  ],
+  "deduplication": {
+    "total_before": 11,
+    "duplicates_removed": 0,
+    "total_clean": 11
+  }
+}

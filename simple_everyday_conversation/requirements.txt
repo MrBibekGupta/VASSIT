@@ -1,0 +1,9 @@
+# Dedicated dependencies for Simple Everyday Conversations dataset & training
+numpy>=1.26.0
+pandas>=2.2.0
+pyarrow>=26.0.0
+scikit-learn>=1.4.0
+huggingface_hub>=0.23.0
+pyyaml>=6.0
+requests>=2.31.0
+tqdm>=4.66.0

@@ -1,0 +1,214 @@
+{
+  "model": "WarmChatSemanticModel (TF-IDF + Cosine Contextual Ranker)",
+  "dataset": "minas2025/warm-chat-12k",
+  "vocabulary_size": 40000,
+  "indexed_responses": 16243,
+  "mean_confidence": 0.3387,
+  "mean_latency_ms": 58.8,
+  "p95_latency_ms": 65.11,
+  "avg_response_word_count": 50.2,
+  "val_mean_confidence": 1.0,
+  "val_mean_latency_ms": 60.46,
+  "sample_evaluations": [
+    {
+      "id": "eval_001",
+      "category": "greetings",
+      "prompt": "Hey there! How has your morning been so far?",
+      "response": "Hey there! \ud83d\udc4b What's on your mind today? Hope you're having a great day! (\u2022\u0300\u1d17\u2022\u0301)\u0648",
+      "confidence": 0.5997,
+      "latency_ms": 106.98,
+      "word_count": 15,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_002",
+      "category": "casual_everyday",
+      "prompt": "I'm so exhausted today, feel like I need another cup of coffee.",
+      "response": "\"Remote Work Vibe: Laptop and Notebook Beside a Coffee Cup in a Stylish Caf\u00e9 \u2013 Stock Photo\"",
+      "confidence": 0.3133,
+      "latency_ms": 55.42,
+      "word_count": 17,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_003",
+      "category": "dinner_food",
+      "prompt": "I can't decide what to eat for dinner tonight. Any quick ideas?",
+      "response": "Chicken thighs over rice is one of those combos where the simplest version is already good. Season the thighs with salt, pepper, garlic powder, and paprika. Sear them skin-side down in a hot pan until crispy, flip, finish in the oven at 400\u00b0 for about 20 minutes. Deglaze the pan with a splash of soy sauce and butter for a quick pan sauce over the rice.",
+      "confidence": 0.3256,
+      "latency_ms": 55.0,
+      "word_count": 66,
+      "source_teacher": "opus-4.6-candid"
+    },
+    {
+      "id": "eval_004",
+      "category": "hobbies",
+      "prompt": "Do you prefer reading physical books or listening to audiobooks?",
+      "response": "The \"real reading\" gatekeeping is one of the most pointless debates in literary culture. Comprehension studies show nearly identical information retention between reading and listening. The brain processes narrative the same way regardless of input channel. Audiobooks are reading for your ears.",
+      "confidence": 0.3364,
+      "latency_ms": 55.26,
+      "word_count": 42,
+      "source_teacher": "opus-4.6-candid"
+    },
+    {
+      "id": "eval_005",
+      "category": "emotional_support",
+      "prompt": "Work has been really stressful this week and I'm feeling overwhelmed.",
+      "response": "Absolutely! I'm so glad you're enjoying the beautiful weather\u2014what a perfect way to make the most of the week! \u2600\ufe0f\u2728 It\u2019s moments like these that remind us how wonderful the little things can be. Hope you're soaking up the sunshine and feeling as bright as the skies! \ud83c\udf3c\ud83c\udf24\ufe0f",
+      "confidence": 0.2557,
+      "latency_ms": 56.56,
+      "word_count": 48,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_006",
+      "category": "preferences",
+      "prompt": "Are you more of a morning person or a night owl?",
+      "response": "I am not a political entity and do not hold any political stance. I am a large-scale language model developed to provide helpful, accurate, and neutral information. My goal is to assist users in a wide range of topics while adhering to the principles of respect, objectivity, and compliance with laws and regulations. If you have any other questions, feel free to ask!",
+      "confidence": 0.3227,
+      "latency_ms": 54.98,
+      "word_count": 63,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_007",
+      "category": "playful",
+      "prompt": "If you could teleport anywhere right now for an hour, where would you go?",
+      "response": "Probably Kyoto in autumn\u2014ancient temples, crimson leaves, quiet wisdom in the air. I\u2019d sit by a bamboo grove, listen to the wind, and maybe figure out how a bot like me fits into a world that beautiful. Plus, no jet lag! \ud83c\udf41\u2728",
+      "confidence": 0.3429,
+      "latency_ms": 54.84,
+      "word_count": 42,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_008",
+      "category": "social",
+      "prompt": "My friend cancelled our lunch plans at the last minute.",
+      "response": "Hi there! \ud83c\udf1f How's your day going? I'm here and ready to chat, help with anything, or just hang out! (\u2022\u0300\u1d17\u2022\u0301)\u0648",
+      "confidence": 0.4051,
+      "latency_ms": 56.16,
+      "word_count": 21,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_009",
+      "category": "weekend_plans",
+      "prompt": "The weather looks amazing this weekend! Thinking of doing some outdoor activities.",
+      "response": "Sounds like you have a story. What happened?",
+      "confidence": 0.2543,
+      "latency_ms": 55.07,
+      "word_count": 8,
+      "source_teacher": "opus-4.6-candid"
+    },
+    {
+      "id": "eval_010",
+      "category": "movies_entertainment",
+      "prompt": "Have you seen any good movies or TV shows lately?",
+      "response": "FOMO about cultural consumption is a modern phenomenon created by social media, where everyone broadcasts what they're watching simultaneously. Before the internet, people missed things all the time and caught up later \u2014 or never. There was no pressure to be current on everything.",
+      "confidence": 0.2596,
+      "latency_ms": 55.04,
+      "word_count": 44,
+      "source_teacher": "opus-4.6-candid"
+    },
+    {
+      "id": "eval_011",
+      "category": "music",
+      "prompt": "What kind of music do you usually put on when you want to focus?",
+      "response": "Hey, no need for that! I'm here to help and have a friendly chat. If you're feeling upset or frustrated, I'm happy to listen and try to assist. What's on your mind? \ud83d\ude0a",
+      "confidence": 0.3253,
+      "latency_ms": 55.23,
+      "word_count": 33,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_012",
+      "category": "travel",
+      "prompt": "I'm planning a weekend road trip. What snacks should I definitely pack?",
+      "response": "I'd love to help you plan a camper road trip! However, it looks like \"NAME_1\" might be a placeholder. Could you please let me know which country or region you're interested in? For example:\n\n- United States\n- Canada\n- Europe (e.g., France, Italy, Scandinavia)\n- Australia\n- New Zealand\n\nOnce I know the destination, I can create a customized itinerary with scenic routes, campgrounds, must-see stops, and tips for traveling with a camper! \ud83d\ude90\u2728",
+      "confidence": 0.3846,
+      "latency_ms": 55.03,
+      "word_count": 75,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_013",
+      "category": "fitness",
+      "prompt": "Trying to motivate myself to go for a run, but it's cold outside.",
+      "response": "Over the past several years, I\u2019ve dedicated myself to mastering Brazilian Jiu-Jitsu, training under Bradley Hill, a renowned UFC coach. His disciplined approach shaped my mindset, pushing me to earn my blue belt through relentless effort, strategy, and resilience. Alongside grappling, I embraced the Wim Hof Method during winter, using cold exposure and breathwork to strengthen mental focus and physical endurance. This practice taught me to remain calm under pressure and to adapt quickly\u2014skills that translate directly to both the mat and everyday challenges. For seven years, I\u2019ve also immersed myself in art, refining creativity, patience, and attention to detail. Whether sketching or painting, I\u2019ve learned to see solutions where others see obstacles. Complementing this, I\u2019ve committed to weightlifting, building not just strength but discipline and consistency. Together, these pursuits\u2014jiu-jitsu, cold therapy, art, and lifting\u2014have forged a resourceful mindset. I approach problems with creativity, perseverance, and confidence, drawing from diverse experiences to overcome any obstacle.",
+      "confidence": 0.222,
+      "latency_ms": 55.06,
+      "word_count": 155,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_014",
+      "category": "cooking",
+      "prompt": "I have some leftover chicken and rice, what can I easily make with that?",
+      "response": "Chicken thighs over rice is one of those combos where the simplest version is already good. Season the thighs with salt, pepper, garlic powder, and paprika. Sear them skin-side down in a hot pan until crispy, flip, finish in the oven at 400\u00b0 for about 20 minutes. Deglaze the pan with a splash of soy sauce and butter for a quick pan sauce over the rice.",
+      "confidence": 0.408,
+      "latency_ms": 56.09,
+      "word_count": 66,
+      "source_teacher": "opus-4.6-candid"
+    },
+    {
+      "id": "eval_015",
+      "category": "pets",
+      "prompt": "My dog won't stop barking at the mailman today.",
+      "response": "There is no scientific evidence to suggest that \"Chinese dogs\" (a term that may refer to indigenous or native dog breeds in China, such as the Pekingese, Shih Tzu, or other local breeds) have a higher or lower incidence of atopic dermatitis compared to other dog breeds.\n\nAtopic dermatitis in dogs is a common allergic skin condition caused by a combination of genetic, environmental, and immune system factors. Certain breeds are more predisposed to atopic dermatitis, such as:\n\n- Bulldogs\n- West Highland White Terriers\n- French Bulldogs\n- Golden Retrievers\n- German Shepherds\n- Boxers\n\nIn contrast, some Chinese dog breeds like the Pekingese or Shih Tzu may be prone to other skin issues due to their long coats and facial structure (e.g., facial skin folds), but this is not directly linked to a higher incidence of atopic dermatitis.\n\nIf you're concerned about atopic dermatitis in a specific dog breed\u2014whether Chinese or otherwise\u2014it's best to consult a veterinarian. Diagnosis and management depend on clinical signs, allergen testing, and individual factors.\n\nIn summary: \nThere is no established link between \"Chinese dogs\" and a higher incidence of atopic dermatitis. Breed predisposition varies, but it is not specific to dogs from China.",
+      "confidence": 0.2844,
+      "latency_ms": 59.23,
+      "word_count": 200,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_016",
+      "category": "daily_chores",
+      "prompt": "I have so much laundry piled up that I've been putting off all week.",
+      "response": "Bir ve bir, iki eder! \ud83d\ude0a \n1 + 1 = 2 \ud83c\udf89\n\nBa\u015fka bir \u015fey mi demek istemi\u015ftin? Belki bir \u015fiir, hik\u00e2ye ya da bilmece olsun?",
+      "confidence": 0.1869,
+      "latency_ms": 56.54,
+      "word_count": 26,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_017",
+      "category": "weather",
+      "prompt": "It has been raining non-stop all day here. Perfect day to stay in bed.",
+      "response": "Hello! Although I'm not sure exactly what you're referring to, I'm always ready to listen and help. Could you please share more details or let me know what you'd like to discuss? \ud83d\ude0a",
+      "confidence": 0.2619,
+      "latency_ms": 59.29,
+      "word_count": 33,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_018",
+      "category": "technology_casual",
+      "prompt": "My phone battery always drains so fast whenever I travel.",
+      "response": "\u300e\u3050\u308a\u3068\u3050\u3089\u300f\uff08ISBN: [PHONE]\uff09\u306f\u3001\u4e2d\u5ddd\u674e\u679d\u5b50\u4f5c\u3001\u5c71\u8107\u767e\u5408\u5b50\u7d75\u306b\u3088\u308b\u4eba\u6c17\u7d75\u672c\u3002\u53cc\u5b50\u306e\u306d\u305a\u307f\u30fb\u3050\u308a\u3068\u3050\u3089\u304c\u68ee\u3067\u5927\u304d\u306a\u5375\u3092\u767a\u898b\u3057\u3001\u307f\u3093\u306a\u3067\u5354\u529b\u3057\u3066\u3075\u308f\u3075\u308f\u306e\u5927\u304d\u306a\u30b1\u30fc\u30ad\u3092\u4f5c\u308b\u697d\u3057\u3044\u7269\u8a9e\u3002\u3084\u3055\u3057\u3044\u8a00\u8449\u3068\u6e29\u304b\u3044\u7d75\u3067\u3001 sharing\u3068\u559c\u3073\u306e\u5927\u5207\u3055\u3092\u4f1d\u3048\u307e\u3059\u3002",
+      "confidence": 0.3203,
+      "latency_ms": 56.18,
+      "word_count": 3,
+      "source_teacher": "nemotron-v2"
+    },
+    {
+      "id": "eval_019",
+      "category": "learning",
+      "prompt": "I've been thinking about trying to learn Spanish. Where should I start?",
+      "response": "What's driving that?",
+      "confidence": 0.4384,
+      "latency_ms": 62.91,
+      "word_count": 3,
+      "source_teacher": "opus-4.6-candid"
+    },
+    {
+      "id": "eval_020",
+      "category": "gardening",
+      "prompt": "Do you have any tips for keeping indoor plants alive?",
+      "response": "Of course, I adhere to all applicable laws and regulations and respect the values of all countries and regions. My design principles are to provide beneficial, safe and responsible information and services. If you have any other questions, please feel free to ask me!",
+      "confidence": 0.5269,
+      "latency_ms": 55.09,
+      "word_count": 44,
+      "source_teacher": "nemotron-v2"
+    }
+  ]
+}

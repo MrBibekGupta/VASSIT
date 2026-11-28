@@ -1,0 +1,41 @@
+{
+  "dataset_name": "minas2025/warm-chat-12k",
+  "file_name": "warm-chat-12k-train.jsonl",
+  "file_size_bytes": 22941278,
+  "total_rows": 11400,
+  "malformed_rows": 0,
+  "empty_messages": 0,
+  "non_alternating_turns": 22,
+  "roles": {
+    "user": 16370,
+    "assistant": 16357
+  },
+  "sources": {
+    "nemotron-v2": 10315,
+    "opus-4.6-candid": 1085
+  },
+  "avg_turns": 2.87,
+  "avg_user_turns": 1.44,
+  "avg_words_per_turn": 84.69,
+  "turn_distribution": {
+    "2": 8381,
+    "4": 2454,
+    "12": 42,
+    "20": 17,
+    "8": 114,
+    "10": 170,
+    "16": 40,
+    "5": 2,
+    "14": 52,
+    "13": 7,
+    "18": 39,
+    "6": 31,
+    "3": 32,
+    "9": 4,
+    "7": 5,
+    "15": 6,
+    "24": 1,
+    "22": 2,
+    "11": 1
+  }
+}

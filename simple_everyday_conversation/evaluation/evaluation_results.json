@@ -1,0 +1,195 @@
+{
+  "model_name": "EverydayConversationalModel (TF-IDF + Dense Semantic Ranker)",
+  "vocabulary_size": 50000,
+  "training_pairs": 46706,
+  "test_samples_evaluated": 250,
+  "metrics": {
+    "mean_top1_confidence": 0.6223,
+    "high_confidence_rate_pct": 67.2,
+    "mean_reciprocal_rank": 0.6892,
+    "avg_latency_ms": 112.36,
+    "p95_latency_ms": 118.69
+  },
+  "curated_questions_sample": [
+    {
+      "id": "eval_001",
+      "category": "greetings",
+      "prompt": "Hey there! How has your morning been so far?",
+      "top_response": "It's been pretty good, thanks for asking! Just a quiet and productive day on my end. How about you? Is everything going well?",
+      "confidence": 0.656,
+      "matched_context": "Hey there! How has your day been so far?",
+      "latency_ms": 114.35
+    },
+    {
+      "id": "eval_002",
+      "category": "casual_everyday",
+      "prompt": "I'm so exhausted today, feel like I need another cup of coffee.",
+      "top_response": "I'm sorry to hear that, being that tired is the worst. Was it just a busy week, or is something specific keeping you up at night?",
+      "confidence": 0.4188,
+      "matched_context": "I'm just so exhausted today. I feel like I haven't slept enough in a week.",
+      "latency_ms": 111.58
+    },
+    {
+      "id": "eval_003",
+      "category": "dinner_food",
+      "prompt": "I can't decide what to eat for dinner tonight. Any quick ideas?",
+      "top_response": "I know that feeling! Are you in the mood for something heavy like a burger, or something a bit lighter?",
+      "confidence": 0.7095,
+      "matched_context": "I'm so hungry. I can't decide what to eat for dinner tonight.",
+      "latency_ms": 112.08
+    },
+    {
+      "id": "eval_004",
+      "category": "hobbies",
+      "prompt": "Do you prefer reading physical books or listening to audiobooks?",
+      "top_response": "I think there's something really special about the feel of a real book and turning the pages, but e-readers are so much more convenient for traveling. Are you more of a traditional reader or do you like the digital stuff?",
+      "confidence": 0.5998,
+      "matched_context": "Do you prefer reading physical books or using an e-reader?",
+      "latency_ms": 113.66
+    },
+    {
+      "id": "eval_005",
+      "category": "emotional_support",
+      "prompt": "Work has been really stressful this week and I'm feeling overwhelmed.",
+      "top_response": "I'm sorry to hear that. Was it just a high volume of tasks, or was it something specific?",
+      "confidence": 0.2832,
+      "matched_context": "I'm so exhausted. Work has been absolutely draining this week.",
+      "latency_ms": 112.35
+    },
+    {
+      "id": "eval_006",
+      "category": "preferences",
+      "prompt": "Are you more of a morning person or a night owl?",
+      "top_response": "The morning energy is great, but I'd probably fall asleep by 9 PM!",
+      "confidence": 0.5016,
+      "matched_context": "So, are you a morning person or a night owl? I'm definitely a night owl. I feel much more creative when the world is quiet at night. That's interesting. I'm the exact opposite. I love the sunrise.",
+      "latency_ms": 109.79
+    },
+    {
+      "id": "eval_007",
+      "category": "playful",
+      "prompt": "If you could teleport anywhere right now for an hour, where would you go?",
+      "top_response": "Japan sounds incredible. Are you interested in the big city lights or the more traditional temples?",
+      "confidence": 0.3033,
+      "matched_context": "Haha, sometimes! Anyway, do you like traveling? I'd love to see the world if I could! If you could go anywhere right now, where would you head? I think I'd go to Japan. I've always wanted to see Tokyo.",
+      "latency_ms": 109.71
+    },
+    {
+      "id": "eval_008",
+      "category": "social",
+      "prompt": "My friend cancelled our lunch plans at the last minute.",
+      "top_response": "That sounds really draining. It's hard to stay motivated when the goalposts keep moving. Do you have any plans to relax this weekend?",
+      "confidence": 0.3475,
+      "matched_context": "I'm so exhausted from work this week. My boss keeps adding new projects at the last minute.",
+      "latency_ms": 110.61
+    },
+    {
+      "id": "eval_009",
+      "category": "weekend_plans",
+      "prompt": "The weather looks amazing this weekend! Thinking of doing some outdoor activities.",
+      "top_response": "Yeah, the forecast has been all over the place lately. Do you have a specific trail in mind?",
+      "confidence": 0.2698,
+      "matched_context": "I'm thinking about going hiking this weekend, but the weather looks a bit unpredictable.",
+      "latency_ms": 111.96
+    },
+    {
+      "id": "eval_010",
+      "category": "movies_entertainment",
+      "prompt": "Have you seen any good movies or TV shows lately?",
+      "top_response": "I actually just watched that new sci-fi flick last night. It was pretty intense! Are you into sci-fi, or do you prefer something else?",
+      "confidence": 0.5878,
+      "matched_context": "Have you seen any good movies lately?",
+      "latency_ms": 114.04
+    },
+    {
+      "id": "eval_011",
+      "category": "music",
+      "prompt": "What kind of music do you usually put on when you want to focus?",
+      "top_response": "I don't really have ears, but if I could listen, I think I'd love lo-fi beats or maybe some smooth jazz. How about you? What's your go-to genre?",
+      "confidence": 0.5563,
+      "matched_context": "What kind of music do you usually listen to?",
+      "latency_ms": 113.18
+    },
+    {
+      "id": "eval_012",
+      "category": "travel",
+      "prompt": "I'm planning a weekend road trip. What snacks should I definitely pack?",
+      "top_response": "That makes sense. It's always better to play it by ear with the weather.",
+      "confidence": 0.2942,
+      "matched_context": "We might take a road trip up the coast. A coastal road trip sounds like a blast. Are you planning to camp along the way? We'll see, depending on the weather.",
+      "latency_ms": 112.52
+    },
+    {
+      "id": "eval_013",
+      "category": "fitness",
+      "prompt": "Trying to motivate myself to go for a run, but it's cold outside.",
+      "top_response": "I know, right? I had to wear my thickest coat just to walk to the car.",
+      "confidence": 0.3593,
+      "matched_context": "It's so cold outside today!",
+      "latency_ms": 111.07
+    },
+    {
+      "id": "eval_014",
+      "category": "cooking",
+      "prompt": "I have some leftover chicken and rice, what can I easily make with that?",
+      "top_response": "Just some salt, pepper, and maybe a little dried oregano or basil would go great with the cream sauce.",
+      "confidence": 0.4139,
+      "matched_context": "That makes sense. I also have some leftover chicken. Can I use that too? Oh, for sure! Adding chicken will make it a much more filling meal. Should I season the chicken with anything specific?",
+      "latency_ms": 109.61
+    },
+    {
+      "id": "eval_015",
+      "category": "pets",
+      "prompt": "My dog won't stop barking at the mailman today.",
+      "top_response": "That's tough. Hopefully they can get it trained soon so you can get some rest.",
+      "confidence": 0.2548,
+      "matched_context": "Not really, the neighbor's dog wouldn't stop barking. That sounds incredibly frustrating. Is it a new dog? Yeah, they moved in just a few days ago.",
+      "latency_ms": 110.87
+    },
+    {
+      "id": "eval_016",
+      "category": "daily_chores",
+      "prompt": "I have so much laundry piled up that I've been putting off all week.",
+      "top_response": "That's such a relief, nothing beats the feeling of a clean space. Anyway, speaking of chores, have you thought about what you want to cook for dinner tonight?",
+      "confidence": 0.4318,
+      "matched_context": "I finally finished that huge pile of laundry I've been putting off all week!",
+      "latency_ms": 112.95
+    },
+    {
+      "id": "eval_017",
+      "category": "weather",
+      "prompt": "It has been raining non-stop all day here. Perfect day to stay in bed.",
+      "top_response": "I feel you. It's definitely a mood killer. Do you think it'll clear up at all by this afternoon?",
+      "confidence": 0.4357,
+      "matched_context": "Ugh, it's been raining non-stop all morning. I'm so over this gloomy weather.",
+      "latency_ms": 112.95
+    },
+    {
+      "id": "eval_018",
+      "category": "technology_casual",
+      "prompt": "My phone battery always drains so fast whenever I travel.",
+      "top_response": "Better double-check it tonight so you don't forget!",
+      "confidence": 0.2986,
+      "matched_context": "I might, if my phone battery is charged enough. True, phones can die fast when taking photos. Do you have a portable charger? I think I have one in my backpack somewhere.",
+      "latency_ms": 112.1
+    },
+    {
+      "id": "eval_019",
+      "category": "learning",
+      "prompt": "I've been thinking about trying to learn Spanish. Where should I start?",
+      "top_response": "That sounds fun! Do you have anything specific in mind?",
+      "confidence": 0.3539,
+      "matched_context": "I've been thinking about trying out a new hobby lately.",
+      "latency_ms": 110.24
+    },
+    {
+      "id": "eval_020",
+      "category": "gardening",
+      "prompt": "Do you have any tips for keeping indoor plants alive?",
+      "top_response": "Don't put too much pressure on yourself! Sometimes just having a few easy snacks ready and a low-key plan, like watching a movie or going for a walk, is better than trying to plan a huge itinerary. Is she staying at your place or just visiting for the day?",
+      "confidence": 0.3856,
+      "matched_context": "My sister is coming to visit this weekend, but I'm a bit stressed about hosting her. Do you have any tips for keeping things chill?",
+      "latency_ms": 110.3
+    }
+  ]
+}

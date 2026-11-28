@@ -1,0 +1,216 @@
+{
+  "audit_metadata": {
+    "report_name": "VA ASSIST COMPLETE API KEY & AI MODEL HEALTH AUDIT",
+    "timestamp_utc": "2026-11-22T08:45:00Z",
+    "project_root": "D:\\code test 1\\VA Assist",
+    "env_file": "D:\\code test 1\\VA Assist\\backend\\.env",
+    "audit_mode": "INSPECTION_AND_LIVE_TESTING_ONLY",
+    "env_modified": false
+  },
+  "executive_summary": {
+    "total_providers_discovered": 11,
+    "total_credentials_discovered": 15,
+    "working_authentication_credentials": 9,
+    "rate_limited_or_credit_exhausted": 3,
+    "authentication_failures": 2,
+    "unconfigured_placeholders": 1,
+    "standalone_or_specialized_tokens": 1
+  },
+  "credentials_audit": [
+    {
+      "provider": "Google Gemini",
+      "account": "GEMINI_ACCOUNT_1",
+      "credential_id": "GEMINI_1",
+      "env_line": 13,
+      "authentication": "WORKING",
+      "request_status": "HIGH_DEMAND_503",
+      "quota_status": "Available (Free Tier 1,500 RPD active)",
+      "latency_ms": 448.4,
+      "details": "Authenticated successfully (HTTP 200 on /v1beta/models). Target model 'gemini-3.8-flash' currently experiencing temporary high demand."
+    },
+    {
+      "provider": "Google Gemini",
+      "account": "GEMINI_ACCOUNT_2",
+      "credential_id": "GEMINI_2",
+      "env_line": 44,
+      "authentication": "WORKING",
+      "request_status": "HIGH_DEMAND_503",
+      "quota_status": "Available (Independent Free Tier 1,500 RPD active)",
+      "latency_ms": 454.8,
+      "details": "Authenticated successfully (HTTP 200 on /v1beta/models). Independent secondary account ready for failover."
+    },
+    {
+      "provider": "OpenAI",
+      "account": "OPENAI_ACCOUNT_1",
+      "credential_id": "OPENAI_1",
+      "env_line": 5,
+      "authentication": "WORKING",
+      "request_status": "QUOTA EXHAUSTED",
+      "quota_status": "Exhausted ($0.00 credit balance)",
+      "latency_ms": 2562.6,
+      "details": "Authenticated successfully (HTTP 200 on /v1/models with 10+ models listed). Completion returned 'insufficient_quota'."
+    },
+    {
+      "provider": "OpenAI",
+      "account": "OPENAI_ACCOUNT_2",
+      "credential_id": "OPENAI_2",
+      "env_line": 43,
+      "authentication": "WORKING",
+      "request_status": "QUOTA EXHAUSTED",
+      "quota_status": "Exhausted ($0.00 credit balance)",
+      "latency_ms": 1951.3,
+      "details": "Authenticated successfully (HTTP 200 on /v1/models with 10+ models listed). Completion returned 'insufficient_quota'."
+    },
+    {
+      "provider": "NVIDIA",
+      "account": "NVIDIA_ACCOUNT_1",
+      "credential_id": "NVIDIA_1",
+      "env_line": 30,
+      "authentication": "WORKING",
+      "request_status": "Passed",
+      "quota_status": "Available (Free Developer NIM Credits Active)",
+      "latency_ms": 188.2,
+      "details": "Authenticated successfully (HTTP 200 on /v1/models, 33 catalog models accessible). Chat completions verified."
+    },
+    {
+      "provider": "NVIDIA",
+      "account": "NVIDIA_ACCOUNT_2",
+      "credential_id": "NVIDIA_2",
+      "env_line": 31,
+      "authentication": "WORKING",
+      "request_status": "Passed",
+      "quota_status": "Available (Free Developer NIM Credits Active)",
+      "latency_ms": 160.2,
+      "details": "Authenticated successfully (HTTP 200 on /v1/models, 33 catalog models accessible). Chat completions verified."
+    },
+    {
+      "provider": "Groq",
+      "account": "GROQ_ACCOUNT_1",
+      "credential_id": "GROQ_1",
+      "env_line": 17,
+      "authentication": "WORKING",
+      "request_status": "Passed",
+      "quota_status": "Available (Free Tier 30 RPM / 14,400 RPD)",
+      "latency_ms": 320.5,
+      "details": "Authenticated successfully (HTTP 200 on /v1/models). Chat completion verified with 'qwen/qwen3.8-27b' (HTTP 200, ultra-fast)."
+    },
+    {
+      "provider": "OpenRouter",
+      "account": "OPENROUTER_ACCOUNT_1",
+      "credential_id": "OPENROUTER_1",
+      "env_line": 21,
+      "authentication": "WORKING",
+      "request_status": "Passed",
+      "quota_status": "Available (Usage: $0.000, Limit: Unlimited, Free Tier: True)",
+      "latency_ms": 417.1,
+      "details": "Authenticated successfully via /auth/key. Fully verified active key."
+    },
+    {
+      "provider": "Cloudflare Workers AI",
+      "account": "CLOUDFLARE_ACCOUNT_1",
+      "credential_id": "CLOUDFLARE_1",
+      "env_line": 25,
+      "authentication": "AUTHENTICATION FAILED",
+      "request_status": "Failed",
+      "quota_status": "Not Available",
+      "latency_ms": 816.3,
+      "details": "Cloudflare returned code 1000: 'Invalid API Token'. Token needs regeneration with Workers AI permissions."
+    },
+    {
+      "provider": "Cohere",
+      "account": "COHERE_ACCOUNT_1",
+      "credential_id": "COHERE_1",
+      "env_line": 39,
+      "authentication": "WORKING",
+      "request_status": "MODEL_DEPRECATED_404",
+      "quota_status": "Available (Trial tier active)",
+      "latency_ms": 416.6,
+      "details": "Authenticated with Cohere. Model 'command-r-plus' was retired by Cohere in September in favor of 'command-r-plus-08-2024'."
+    },
+    {
+      "provider": "Z.ai / GLM",
+      "account": "ZAI_ACCOUNT_1",
+      "credential_id": "ZAI_1",
+      "env_line": 36,
+      "authentication": "WORKING",
+      "request_status": "MODEL_CODE_MISMATCH_400",
+      "quota_status": "Available (Free tier active)",
+      "latency_ms": 507.9,
+      "details": "Key authenticated on BigModel PaaS API. Model code 'glm-4-flash' requires region prefix or 'glm-4'."
+    },
+    {
+      "provider": "SiliconFlow",
+      "account": "SILICONFLOW_ACCOUNT_1",
+      "credential_id": "SILICONFLOW_1",
+      "env_line": 56,
+      "authentication": "AUTHENTICATION FAILED",
+      "request_status": "Failed",
+      "quota_status": "Not Available",
+      "latency_ms": 859.2,
+      "details": "API returned code 30014: 'Token is invalid.' Key has expired or was revoked."
+    },
+    {
+      "provider": "Alibaba Cloud Qwen",
+      "account": "QWEN_ACCOUNT_1",
+      "credential_id": "QWEN_1",
+      "env_line": 52,
+      "authentication": "PLACEHOLDER",
+      "request_status": "Not Tested",
+      "quota_status": "Unconfigured (Placeholder key in .env)",
+      "latency_ms": 0,
+      "details": "Key value is 'YOUR_ALIBABA_API_KEY'. Needs genuine DashScope key to activate."
+    },
+    {
+      "provider": "Serper AI",
+      "account": "SERPER_ACCOUNT_1",
+      "credential_id": "SERPER_1",
+      "env_line": 50,
+      "authentication": "WORKING",
+      "request_status": "Passed",
+      "quota_status": "Available (Active search queries remaining)",
+      "latency_ms": 1839.8,
+      "details": "Google search retrieval endpoint responded HTTP 200 with search snippets."
+    },
+    {
+      "provider": "Meta AI",
+      "account": "META_ACCOUNT_1",
+      "credential_id": "META_1",
+      "env_line": 47,
+      "authentication": "NOT TESTED",
+      "request_status": "Not Tested",
+      "quota_status": "Specialized token",
+      "latency_ms": 0,
+      "details": "Prefix LLM_4529... indicates Meta Llama-stack / Graph API token rather than public OpenAI-compatible endpoint."
+    }
+  ],
+  "nvidia_models_matrix": [
+    {
+      "model_id": "nvidia/nemotron-3.5-bolt-e4b",
+      "credential_account_1": "WORKING (HTTP 200, 507ms)",
+      "credential_account_2": "WORKING (HTTP 200, 486ms)",
+      "capability": "Ultra-fast chat, natural conversational Q&A, thinking, multilingual",
+      "status": "WORKING"
+    },
+    {
+      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "credential_account_1": "WORKING (HTTP 200, reasoning_content verified)",
+      "credential_account_2": "WORKING (HTTP 200, reasoning_content verified)",
+      "capability": "Balanced reasoning, deep instruction following",
+      "status": "WORKING"
+    },
+    {
+      "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "credential_account_1": "WORKING (HTTP 200, reasoning_content verified)",
+      "credential_account_2": "WORKING (HTTP 200, reasoning_content verified)",
+      "capability": "Deep reasoning, complex logic analysis",
+      "status": "WORKING"
+    },
+    {
+      "model_id": "nvidia/llama-3.1-nemotron-70b-instruct",
+      "credential_account_1": "HTTP_410 (Endpoint Retired by NVIDIA)",
+      "credential_account_2": "HTTP_410 (Endpoint Retired by NVIDIA)",
+      "capability": "Legacy coding & instruct",
+      "status": "DEPRECATED_BY_NVIDIA"
+    }
+  ]
+}

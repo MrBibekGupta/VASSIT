@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>VA Assist Bridge</title>
+  <style>
+    body {
+      width: 330px;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      box-sizing: border-box;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .badge {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+      flex-shrink: 0;
+    }
+    .badge.connected {
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+    .badge.connecting {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
+    h2 {
+      font-size: 14px;
+      margin: 0;
+      font-weight: 600;
+    }
+    .desc {
+      font-size: 11px;
+      color: #94a3b8;
+      margin: 0 0 10px 0;
+      line-height: 1.4;
+    }
+    .status-box {
+      background: #1e293b;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 10px;
+      border: 1px solid #334155;
+      white-space: pre-line;
+      line-height: 1.4;
+    }
+    .button-group {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    button {
+      flex: 1;
+      padding: 7px 10px;
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 500;
+      transition: background 0.15s ease;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    button.secondary {
+      background: #334155;
+      color: #cbd5e1;
+    }
+    button.secondary:hover {
+      background: #475569;
+    }
+    .logs-header {
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .logs-container {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 6px 8px;
+      height: 140px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10px;
+      line-height: 1.35;
+      color: #e2e8f0;
+    }
+    .log-line {
+      margin-bottom: 3px;
+      word-break: break-all;
+    }
+    .log-SUCCESS { color: #34d399; }
+    .log-INFO { color: #93c5fd; }
+    .log-WARN { color: #fcd34d; }
+    .log-ERROR { color: #f87171; }
+    .log-time { color: #64748b; margin-right: 4px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div id="statusBadge" class="badge"></div>
+    <h2>VA Assist Chrome Bridge</h2>
+  </div>
+  <p class="desc">Controls your existing Chrome window, open tabs, and logged-in profiles.</p>
+  <div id="statusText" class="status-box">Connecting...</div>
+
+  <div class="button-group">
+    <button id="reconnectBtn">Reconnect Now</button>
+    <button id="copyBtn" class="secondary">Copy Logs</button>
+  </div>
+
+  <div class="logs-header">
+    <span>Live Connection Logs</span>
+    <span id="logCount" style="color: #64748b; font-weight: normal;">0 entries</span>
+  </div>
+  <div id="logsContainer" class="logs-container">
+    <div class="log-line" style="color: #64748b;">Waiting for logs...</div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

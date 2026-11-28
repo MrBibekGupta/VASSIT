@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "query": "How are you?",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 466.99,
+    "success": true,
+    "passed": true,
+    "response": "I'm doing well, thank you for asking! How are you doing today, and how can I help you?",
+    "cards_count": 0
+  },
+  {
+    "id": 2,
+    "query": "Hey, how are you?",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 5.37,
+    "success": true,
+    "passed": true,
+    "response": "I'm doing well, thank you for asking! How are you doing today, and how can I help you?",
+    "cards_count": 0
+  },
+  {
+    "id": 3,
+    "query": "Do you know about NPL?",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 6.76,
+    "success": true,
+    "passed": true,
+    "response": "NPL can refer to several different subjects depending on the context:\n\n1. **Nepal Premier League (NPL)**: Nepal's premier Twenty20 franchise cricket tournament organized by the Cricket Association of Nepal (CAN).\n2. **Non-Performing Loan (NPL)**: In banking and finance, a loan in which the borrower is in default and hasn't made scheduled payments for a specified period (typically 90 days).\n3. **National Physical Laboratory (NPL)**: The national measurement standards laboratory in countries such as the United Kingdom or India.\n\nWhich of these would you like to know more about?",
+    "cards_count": 0
+  },
+  {
+    "id": 4,
+    "query": "What is NPL?",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 4.77,
+    "success": true,
+    "passed": true,
+    "response": "NPL can refer to several different subjects depending on the context:\n\n1. **Nepal Premier League (NPL)**: Nepal's premier Twenty20 franchise cricket tournament organized by the Cricket Association of Nepal (CAN).\n2. **Non-Performing Loan (NPL)**: In banking and finance, a loan in which the borrower is in default and hasn't made scheduled payments for a specified period (typically 90 days).\n3. **National Physical Laboratory (NPL)**: The national measurement standards laboratory in countries such as the United Kingdom or India.\n\nWhich of these would you like to know more about?",
+    "cards_count": 0
+  },
+  {
+    "id": 5,
+    "query": "Tell me about Nepal.",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 5.57,
+    "success": true,
+    "passed": true,
+    "response": "Nepal is a sovereign landlocked nation located in the Himalayas of South Asia, bordered by China to the north and India to the south, east, and west. Its capital and largest city is Kathmandu. Nepal is world-renowned for its rich cultural heritage, ethnic diversity, and breathtaking topography, housing eight of the world's ten highest peaks, including Mount Everest (Sagarmatha) at 8,848.86 meters. Geographically, Nepal is divided into three distinct parallel zones: the high Himalayan (Mountain) region, the central Hilly (Pahad) region, and the southern fertile Terai plains.",
+    "cards_count": 0
+  },
+  {
+    "id": 6,
+    "query": "Where is the Terai region?",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 4.85,
+    "success": true,
+    "passed": true,
+    "response": "The Terai (also known as Madhesh) is the low-lying southern plains region of Nepal, running east to west along the border with India. Situated south of the Chure (Siwalik) Hills, the Terai features fertile alluvial plains, a subtropical climate, and extensive agriculture—earning it the title of the 'granary of Nepal'. It also houses major industrial corridors and renowned national parks such as Chitwan National Park and Bardia National Park.",
+    "cards_count": 0
+  },
+  {
+    "id": 7,
+    "query": "Who is the Prime Minister of India?",
+    "classified_intent": "TYPE_B_BACKGROUND_SEARCH",
+    "latency_ms": 254.56,
+    "success": true,
+    "passed": true,
+    "response": "The Prime Minister of India is Narendra Modi, who has served as Prime Minister since May 2014, currently in his third consecutive term following the 2024 general elections.",
+    "cards_count": 0
+  },
+  {
+    "id": 8,
+    "query": "Who is the Prime Minister of Nepal?",
+    "classified_intent": "TYPE_B_BACKGROUND_SEARCH",
+    "latency_ms": 23.81,
+    "success": true,
+    "passed": true,
+    "response": "The current Prime Minister of Nepal is K.P. Sharma Oli (Khadga Prasad Sharma Oli), who took office on July 15, 2024, leading a coalition government.",
+    "cards_count": 0
+  },
+  {
+    "id": 9,
+    "query": "Tell me a joke.",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 4.84,
+    "success": true,
+    "passed": true,
+    "response": "Why do programmers prefer dark mode? Because light attracts bugs! 😄",
+    "cards_count": 0
+  },
+  {
+    "id": 10,
+    "query": "Okay, how are you? Tell me a joke.",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 5.01,
+    "success": true,
+    "passed": true,
+    "response": "I'm doing great, thank you for asking! And here's a joke for you: Why do programmers prefer dark mode? Because light attracts bugs! 😄",
+    "cards_count": 0
+  },
+  {
+    "id": 11,
+    "query": "What is artificial intelligence?",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 5.25,
+    "success": true,
+    "passed": true,
+    "response": "Artificial Intelligence (AI) refers to the simulation of human intelligence in computers and machines. It enables software and hardware systems to learn from data, reason through problems, recognize speech and visual patterns, and make autonomous decisions. Key branches include Machine Learning, Deep Learning, Natural Language Processing, and Computer Vision.",
+    "cards_count": 0
+  },
+  {
+    "id": 12,
+    "query": "What is the capital of Japan?",
+    "classified_intent": "TYPE_A_CONVERSATION",
+    "latency_ms": 4.92,
+    "success": true,
+    "passed": true,
+    "response": "The capital of Japan is Tokyo. It serves as Japan's political, economic, and cultural center and is one of the world's most populous and technologically advanced metropolitan areas.",
+    "cards_count": 0
+  }
+]

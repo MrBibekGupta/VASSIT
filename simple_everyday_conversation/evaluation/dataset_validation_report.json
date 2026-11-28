@@ -1,0 +1,19 @@
+{
+  "status": "PASSED",
+  "train": {
+    "file": "train_raw.jsonl",
+    "total": 13995,
+    "valid": 13995,
+    "invalid": 0,
+    "issues_sample": [],
+    "total_issues": 0
+  },
+  "validation": {
+    "file": "val_raw.jsonl",
+    "total": 1005,
+    "valid": 1005,
+    "invalid": 0,
+    "issues_sample": [],
+    "total_issues": 0
+  }
+}

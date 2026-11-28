@@ -1,0 +1,67 @@
+{
+  "dataset_a": {
+    "name": "AIMadeSimpleResearch/simple-everyday-conversations",
+    "license": "Apache 2.0 (Permissive, commercial-friendly)",
+    "generator_model": "google/gemma-4-26b-a4b-it",
+    "total_raw": 15000,
+    "usable_records": 14948,
+    "total_turns": 117160,
+    "avg_turns": 7.84,
+    "max_turns": 190,
+    "min_turns": 2,
+    "avg_assistant_words_per_turn": 21.19,
+    "style": "Short, natural, concise everyday banter and conversational chitchat"
+  },
+  "dataset_b": {
+    "name": "minas2025/warm-chat-12k",
+    "license": "license: other / empty LICENSE file / ODC-By + Verdugie terms (Mixed/Unverified)",
+    "generator_model": "Nemotron-v2 (Qwen3-235B/GLM-4.6/Kimi-K2) (90.5%) + Claude Opus 4.6 (9.5%)",
+    "total_raw": 11400,
+    "usable_records": 11314,
+    "total_turns": 32486,
+    "avg_turns": 2.87,
+    "max_turns": 24,
+    "min_turns": 2,
+    "avg_assistant_words_per_turn": 100.18,
+    "style": "Warm, highly detailed, empathetic, expressive responses (~85 words/turn)"
+  },
+  "cross_dataset_overlap": {
+    "exact_prompt_matches": 6,
+    "near_duplicate_sample_rate_pct": 0.0,
+    "sample_matches": [
+      {
+        "prompt": "hey there hows it going",
+        "dataset_a_id": "conv_everyday_14310",
+        "dataset_b_id": "warmchat_02999"
+      },
+      {
+        "prompt": "good morning",
+        "dataset_a_id": "conv_everyday_14702",
+        "dataset_b_id": "warmchat_03921"
+      },
+      {
+        "prompt": "hey there",
+        "dataset_a_id": "conv_everyday_14776",
+        "dataset_b_id": "warmchat_03989"
+      },
+      {
+        "prompt": "good morning",
+        "dataset_a_id": "conv_everyday_14702",
+        "dataset_b_id": "warmchat_04891"
+      },
+      {
+        "prompt": "good morning",
+        "dataset_a_id": "conv_everyday_14702",
+        "dataset_b_id": "warmchat_07112"
+      }
+    ]
+  },
+  "license_compatibility": {
+    "status": "INCOMPATIBLE_FOR_COMBINED_COMMERCIAL_RELEASE",
+    "reason": "Dataset A is Apache 2.0. Dataset B is 'license: other' with an empty LICENSE file, containing synthetic outputs from Claude Opus 4.6 (restricted commercial terms) and Nemotron-v2 (ODC-By attribution required)."
+  },
+  "recommendation": {
+    "combine": false,
+    "rationale": "Do NOT combine into a single merged dataset. The two datasets serve complementary but distinct styles: Dataset A is concise everyday banter (15 words/turn) under Apache 2.0, while Dataset B is long empathetic conversational advice (85 words/turn) with unverified/mixed licensing. Keeping them separate preserves clean licensing boundaries, prevents tone pollution, and maintains zero-risk provenance."
+  }
+}

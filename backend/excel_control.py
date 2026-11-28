@@ -1,0 +1,71 @@
+"""
+Microsoft Excel Controller for VA Assist.
+Backward-compatible wrapper re-exporting the modernized ExcelController
+from backend.excel_controller.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Optional, Tuple
+
+from backend.excel_controller import (
+    DOCUMENTS_DIR,
+    DESKTOP_DIR,
+    DOWNLOADS_DIR,
+    RECOVERY_DIR,
+    ExcelController,
+    MockExcelApplication,
+    WORKSHEET_MANAGER,
+    CELL_MANAGER,
+    DATA_ENTRY_MANAGER,
+    FORMULA_MANAGER,
+    FORMATTING_MANAGER,
+    TABLE_MANAGER,
+    CHART_MANAGER,
+    DATA_ANALYSIS_MANAGER,
+    SORTING_FILTERING_MANAGER,
+    DATA_VALIDATION_MANAGER,
+    WORKBOOK_ANALYSER,
+    WORKBOOK_SUMMARISER,
+    WORKBOOK_EDITOR,
+    EXCEL_AUTOSAVE,
+    WORKBOOK_SAVER,
+    WORKBOOK_VERIFIER,
+    EXCEL_CONTEXT_MANAGER,
+    EXCEL_SESSION_MANAGER,
+    EXCEL_COMMAND_INTERPRETER,
+    EXCEL_DIALOGUE_MANAGER,
+    EXCEL_RESPONSE_MANAGER,
+)
+
+__all__ = [
+    "ExcelController",
+    "MockExcelApplication",
+    "WORKSHEET_MANAGER",
+    "CELL_MANAGER",
+    "DATA_ENTRY_MANAGER",
+    "FORMULA_MANAGER",
+    "FORMATTING_MANAGER",
+    "TABLE_MANAGER",
+    "CHART_MANAGER",
+    "DATA_ANALYSIS_MANAGER",
+    "SORTING_FILTERING_MANAGER",
+    "DATA_VALIDATION_MANAGER",
+    "WORKBOOK_ANALYSER",
+    "WORKBOOK_SUMMARISER",
+    "WORKBOOK_EDITOR",
+    "EXCEL_AUTOSAVE",
+    "WORKBOOK_SAVER",
+    "WORKBOOK_VERIFIER",
+    "EXCEL_CONTEXT_MANAGER",
+    "EXCEL_SESSION_MANAGER",
+    "EXCEL_COMMAND_INTERPRETER",
+    "EXCEL_DIALOGUE_MANAGER",
+    "EXCEL_RESPONSE_MANAGER",
+    "DOCUMENTS_DIR",
+    "DESKTOP_DIR",
+    "DOWNLOADS_DIR",
+    "RECOVERY_DIR",
+]

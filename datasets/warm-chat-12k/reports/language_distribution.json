@@ -1,0 +1,42 @@
+{
+  "Chinese": {
+    "count": 347,
+    "percentage": 3.04
+  },
+  "English": {
+    "count": 9670,
+    "percentage": 84.82
+  },
+  "German": {
+    "count": 416,
+    "percentage": 3.65
+  },
+  "Spanish": {
+    "count": 278,
+    "percentage": 2.44
+  },
+  "Japanese": {
+    "count": 116,
+    "percentage": 1.02
+  },
+  "Russian/Cyrillic": {
+    "count": 267,
+    "percentage": 2.34
+  },
+  "French": {
+    "count": 185,
+    "percentage": 1.62
+  },
+  "Korean": {
+    "count": 29,
+    "percentage": 0.25
+  },
+  "Arabic": {
+    "count": 89,
+    "percentage": 0.78
+  },
+  "Hungarian": {
+    "count": 3,
+    "percentage": 0.03
+  }
+}

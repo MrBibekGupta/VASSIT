@@ -1,0 +1,42 @@
+{
+  "dataset": "minas2025/warm-chat-12k",
+  "total_records": 11400,
+  "duplicates": {
+    "exact_full_duplicates": 2,
+    "duplicate_opening_prompts": 3
+  },
+  "structural_issues": {
+    "dangling_boundaries": 35,
+    "non_alternating_roles": 22
+  },
+  "quality_metrics": {
+    "very_short_responses": 235,
+    "very_long_responses": 158,
+    "ai_disclaimers": 39,
+    "refusals": 0
+  },
+  "safety_pii": {
+    "toxic_slurs": 6,
+    "email_samples": [
+      "your.email@example.com",
+      "support@ispexample.com",
+      "trongnguyenktsqh@gmail.com",
+      "NAME_2@gmail.com",
+      "pankajsurani@owsnet.in"
+    ],
+    "phone_samples": [
+      "1234569789",
+      "13221060158",
+      "708) 450-1000",
+      "111-122-1212",
+      "59801240000"
+    ],
+    "ip_samples": [
+      "159.138.42.68",
+      "5.4.2.4",
+      "1.3.4.2",
+      "3.1.3.13",
+      "192.168.1.102"
+    ]
+  }
+}

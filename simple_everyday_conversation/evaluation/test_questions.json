@@ -1,0 +1,122 @@
+[
+  {
+    "id": "eval_001",
+    "category": "greetings",
+    "prompt": "Hey there! How has your morning been so far?",
+    "expected_themes": ["greeting", "friendly", "morning"]
+  },
+  {
+    "id": "eval_002",
+    "category": "casual_everyday",
+    "prompt": "I'm so exhausted today, feel like I need another cup of coffee.",
+    "expected_themes": ["coffee", "tired", "rest"]
+  },
+  {
+    "id": "eval_003",
+    "category": "dinner_food",
+    "prompt": "I can't decide what to eat for dinner tonight. Any quick ideas?",
+    "expected_themes": ["food", "dinner", "quick"]
+  },
+  {
+    "id": "eval_004",
+    "category": "hobbies",
+    "prompt": "Do you prefer reading physical books or listening to audiobooks?",
+    "expected_themes": ["books", "audiobooks", "reading"]
+  },
+  {
+    "id": "eval_005",
+    "category": "emotional_support",
+    "prompt": "Work has been really stressful this week and I'm feeling overwhelmed.",
+    "expected_themes": ["stress", "support", "relax"]
+  },
+  {
+    "id": "eval_006",
+    "category": "preferences",
+    "prompt": "Are you more of a morning person or a night owl?",
+    "expected_themes": ["morning", "night", "routine"]
+  },
+  {
+    "id": "eval_007",
+    "category": "playful",
+    "prompt": "If you could teleport anywhere right now for an hour, where would you go?",
+    "expected_themes": ["travel", "beach", "fun"]
+  },
+  {
+    "id": "eval_008",
+    "category": "social",
+    "prompt": "My friend cancelled our lunch plans at the last minute.",
+    "expected_themes": ["plans", "friend", "bummer"]
+  },
+  {
+    "id": "eval_009",
+    "category": "weekend_plans",
+    "prompt": "The weather looks amazing this weekend! Thinking of doing some outdoor activities.",
+    "expected_themes": ["weekend", "outdoors", "park"]
+  },
+  {
+    "id": "eval_010",
+    "category": "movies_entertainment",
+    "prompt": "Have you seen any good movies or TV shows lately?",
+    "expected_themes": ["movies", "shows", "watch"]
+  },
+  {
+    "id": "eval_011",
+    "category": "music",
+    "prompt": "What kind of music do you usually put on when you want to focus?",
+    "expected_themes": ["music", "focus", "instrumental"]
+  },
+  {
+    "id": "eval_012",
+    "category": "travel",
+    "prompt": "I'm planning a weekend road trip. What snacks should I definitely pack?",
+    "expected_themes": ["road trip", "snacks", "chips"]
+  },
+  {
+    "id": "eval_013",
+    "category": "fitness",
+    "prompt": "Trying to motivate myself to go for a run, but it's cold outside.",
+    "expected_themes": ["running", "workout", "motivation"]
+  },
+  {
+    "id": "eval_014",
+    "category": "cooking",
+    "prompt": "I have some leftover chicken and rice, what can I easily make with that?",
+    "expected_themes": ["fried rice", "chicken", "easy"]
+  },
+  {
+    "id": "eval_015",
+    "category": "pets",
+    "prompt": "My dog won't stop barking at the mailman today.",
+    "expected_themes": ["dog", "barking", "pets"]
+  },
+  {
+    "id": "eval_016",
+    "category": "daily_chores",
+    "prompt": "I have so much laundry piled up that I've been putting off all week.",
+    "expected_themes": ["laundry", "chores", "procrastinate"]
+  },
+  {
+    "id": "eval_017",
+    "category": "weather",
+    "prompt": "It has been raining non-stop all day here. Perfect day to stay in bed.",
+    "expected_themes": ["rain", "cozy", "indoor"]
+  },
+  {
+    "id": "eval_018",
+    "category": "technology_casual",
+    "prompt": "My phone battery always drains so fast whenever I travel.",
+    "expected_themes": ["phone", "battery", "charger"]
+  },
+  {
+    "id": "eval_019",
+    "category": "learning",
+    "prompt": "I've been thinking about trying to learn Spanish. Where should I start?",
+    "expected_themes": ["languages", "spanish", "practice"]
+  },
+  {
+    "id": "eval_020",
+    "category": "gardening",
+    "prompt": "Do you have any tips for keeping indoor plants alive?",
+    "expected_themes": ["plants", "watering", "sunlight"]
+  }
+]

@@ -1,0 +1,18 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Checkpoints and models
+models/checkpoints/
+*.pt
+*.bin
+*.safetensors
+*.onnx
+
+# Data files (keep samples or pointers)
+data/raw/*.parquet
+data/raw/*.csv
+
+# Logs
+logs/*.log

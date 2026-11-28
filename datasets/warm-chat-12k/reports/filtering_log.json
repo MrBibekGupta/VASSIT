@@ -1,0 +1,120 @@
+{
+  "dataset": "minas2025/warm-chat-12k",
+  "total_raw": 11400,
+  "clean_retained": 11314,
+  "retention_rate_pct": 99.25,
+  "total_pairs_extracted": 16243,
+  "validation_held_out": 1131,
+  "removals": {
+    "toxic_content": 4,
+    "exact_duplicates": 2,
+    "insufficient_length": 80,
+    "total_filtered": 86
+  },
+  "modifications": {
+    "dangling_turns_trimmed": 35,
+    "pii_instances_sanitized": 51
+  },
+  "sample_filtered_records": [
+    {
+      "idx": 100,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 179,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 283,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 438,
+      "reason": "toxic_content",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 452,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 643,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 686,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 866,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 975,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 1194,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 1505,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 1620,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 1786,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 2108,
+      "reason": "toxic_content",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 2122,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 2130,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 2261,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 2681,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 2799,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    },
+    {
+      "idx": 2823,
+      "reason": "insufficient_response_length",
+      "src": "nemotron-v2"
+    }
+  ]
+}

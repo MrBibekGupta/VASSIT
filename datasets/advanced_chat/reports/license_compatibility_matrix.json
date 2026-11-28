@@ -1,0 +1,52 @@
+{
+  "oasst1": {
+    "name": "OpenAssistant Conversations (OASST1)",
+    "license": "Apache 2.0",
+    "commercial_use": true,
+    "source": "OpenAssistant / LAION",
+    "url": "https://huggingface.co/datasets/OpenAssistant/oasst1",
+    "combining_allowed_with_commercial": true
+  },
+  "dolly_15k": {
+    "name": "Databricks Dolly 15K",
+    "license": "CC BY-SA 3.0",
+    "commercial_use": true,
+    "source": "Databricks, Inc.",
+    "url": "https://huggingface.co/datasets/databricks/databricks-dolly-15k",
+    "combining_allowed_with_commercial": true
+  },
+  "ultrachat": {
+    "name": "UltraChat",
+    "license": "MIT",
+    "commercial_use": true,
+    "source": "Tsinghua University / HuggingFace H4",
+    "url": "https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k",
+    "combining_allowed_with_commercial": true
+  },
+  "stanford_alpaca": {
+    "name": "Stanford Alpaca",
+    "license": "CC BY-NC 4.0",
+    "commercial_use": false,
+    "source": "Stanford CRFM",
+    "url": "https://github.com/tatsu-lab/stanford_alpaca",
+    "combining_allowed_with_commercial": false,
+    "warning": "Generated from OpenAI text-davinci-003. Restricted to non-commercial research by OpenAI ToS."
+  },
+  "sharegpt": {
+    "name": "ShareGPT Vicuna",
+    "license": "Unverified / Contaminated",
+    "commercial_use": false,
+    "source": "Scraped ChatGPT conversations via ShareGPT",
+    "url": "https://huggingface.co/datasets/anon8231489123/ShareGPT_Vicuna_unfiltered",
+    "combining_allowed_with_commercial": false,
+    "warning": "Scraped ChatGPT dialogues violate OpenAI ToS section 2(c). Tainted license."
+  },
+  "nepali_aya_curated": {
+    "name": "Aya Nepali & Curated Bilingual Conversations",
+    "license": "Apache 2.0",
+    "commercial_use": true,
+    "source": "Cohere For AI Aya Initiative & VA Assist Curated",
+    "url": "https://huggingface.co/datasets/CohereForAI/aya_dataset",
+    "combining_allowed_with_commercial": true
+  }
+}

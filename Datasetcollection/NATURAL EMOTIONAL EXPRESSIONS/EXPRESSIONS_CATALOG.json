@@ -1,0 +1,139 @@
+{
+  "version": "1.0.0",
+  "total_expressions": 30,
+  "categories": {
+    "surprise_excitement": {
+      "name": "Surprise and Excitement",
+      "expressions": [
+        "Wow!",
+        "Oh, that's interesting!",
+        "That's amazing!",
+        "Incredible!",
+        "Really? That's fascinating!",
+        "That's wonderful news!"
+      ],
+      "prosody": {
+        "rate_multiplier": 1.08,
+        "pitch_shift": "+2st"
+      }
+    },
+    "thinking_consideration": {
+      "name": "Thinking and Consideration",
+      "expressions": [
+        "Hmm...",
+        "Let's see...",
+        "Interesting question...",
+        "Thinking about it...",
+        "That's worth considering...",
+        "Let me think about that..."
+      ],
+      "prosody": {
+        "rate_multiplier": 0.95,
+        "pitch_shift": "neutral"
+      }
+    },
+    "positive_reactions": {
+      "name": "Positive Reactions",
+      "expressions": [
+        "Great!",
+        "Awesome!",
+        "Perfect!",
+        "I'm glad to hear that!",
+        "That's fantastic!",
+        "Sounds good!"
+      ],
+      "prosody": {
+        "rate_multiplier": 1.05,
+        "pitch_shift": "+1st"
+      }
+    },
+    "understanding_empathy": {
+      "name": "Understanding and Empathy",
+      "expressions": [
+        "I understand.",
+        "I see what you mean.",
+        "That makes sense.",
+        "I'm sorry to hear that.",
+        "That sounds challenging.",
+        "I hear you."
+      ],
+      "prosody": {
+        "rate_multiplier": 0.92,
+        "pitch_shift": "-1st"
+      }
+    },
+    "conversational_transitions": {
+      "name": "Conversational Transitions",
+      "expressions": [
+        "By the way...",
+        "On another note...",
+        "Speaking of which...",
+        "Here's a thought...",
+        "Interestingly...",
+        "As it turns out..."
+      ],
+      "prosody": {
+        "rate_multiplier": 1.0,
+        "pitch_shift": "neutral"
+      }
+    }
+  },
+  "thinking_announcements": [
+    "Just a moment, let me think about that...",
+    "Thinking through this...",
+    "Let me consider that for a second...",
+    "Give me a moment to organize my thoughts...",
+    "Processing that question...",
+    "Let me look into that for you...",
+    "Working on that right now...",
+    "Let me gather the details...",
+    "I'm on it, just a second...",
+    "Checking on that now...",
+    "Digging into this...",
+    "Let me see what I can find...",
+    "Searching for the most accurate information...",
+    "Finding the right details for you...",
+    "Looking that up right now...",
+    "Checking my sources...",
+    "Scanning the available information...",
+    "Retrieving the relevant information...",
+    "Gathering search results...",
+    "Synthesizing the answer for you..."
+  ],
+  "stop_commands": [
+    "stop reading",
+    "stop speaking",
+    "stop talking",
+    "be quiet",
+    "quiet",
+    "silence",
+    "hush",
+    "that's enough",
+    "enough",
+    "shut up",
+    "please stop",
+    "stop now",
+    "halt",
+    "don't read anymore",
+    "stop it",
+    "pause reading",
+    "end speech",
+    "cancel speech",
+    "cut it out",
+    "stop right there",
+    "alright, that's enough",
+    "okay, stop",
+    "no more",
+    "cancel reading",
+    "i heard enough"
+  ],
+  "nepali_stop_commands": [
+    "पढ्न रोक",
+    "बोल्न बन्द गर",
+    "चुप लाग",
+    "शान्त बस",
+    "पुग्यो",
+    "अब नबोल",
+    "आवाज बन्द गर"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "total_raw": 25,
+  "duplicates_removed": 0,
+  "corrupted_or_malformed_removed": 0,
+  "total_clean": 25,
+  "by_language": {
+    "en": 21,
+    "ne": 4,
+    "mul": 0
+  },
+  "by_license": {
+    "Proprietary / Internal": 16,
+    "MIT": 3,
+    "CC BY-SA 3.0": 1,
+    "Non-Commercial": 1,
+    "Apache 2.0": 3,
+    "CC BY-NC 4.0": 1
+  },
+  "splits": {
+    "train_count": 21,
+    "val_count": 2,
+    "test_count": 2
+  }
+}
