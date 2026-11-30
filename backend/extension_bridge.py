@@ -430,6 +430,32 @@ class ExtensionBridgeManager:
             return True, res.get("message") or "Moved to the previous video."
         return False, res.get("message") or "I couldn't confirm that action worked."
 
+    def social_action(
+        self,
+        platform: str,
+        action: str,
+        payload: Optional[Dict[str, Any]] = None,
+        timeout: float = 12.0,
+    ) -> Dict[str, Any]:
+        """Execute a state-aware, verified social media DOM action via the extension."""
+        return self.send_command_sync(
+            "social_action",
+            {
+                "platform": platform,
+                "action": action,
+                "payload": payload or {},
+            },
+            timeout=timeout,
+        )
+
+    def navigate_history(self, platform: str, direction: str = "back") -> Dict[str, Any]:
+        """Navigate browser tab history back or forward."""
+        return self.send_command_sync(
+            "navigate_history",
+            {"platform": platform, "direction": direction},
+            timeout=6.0,
+        )
+
     def extract_live_search_results(self, query: str, engine: str = "google", timeout: float = 6.0) -> Dict[str, Any]:
         """Extract top 5 organic search results directly from the active search tab in Chrome."""
         res = self.send_command_sync("extract_search_results", {"query": query, "engine": engine}, timeout=timeout)

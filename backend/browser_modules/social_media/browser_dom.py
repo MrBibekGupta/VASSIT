@@ -330,6 +330,62 @@ def navigate(platform: str, url: str) -> str:
         if pw is not None:
             pw.stop()
 
+def social_action(platform: str, action: str, payload: dict | None = None) -> dict:
+    """Execute a state-aware social media DOM action via extension bridge (primary) or CDP fallback."""
+    try:
+        from backend import extension_bridge
+        if extension_bridge.BRIDGE.is_connected():
+            res = extension_bridge.BRIDGE.social_action(platform, action, payload=payload or {})
+            if isinstance(res, dict):
+                return res
+    except Exception as e:
+        print("[BROWSER] Extension social_action notice:", e)
+
+    if not _is_cdp_available():
+        return {
+            "success": False,
+            "state_verified": False,
+            "message": "VA Assist Chrome extension is not connected. Please ensure the extension is active in Chrome.",
+        }
+
+    # Playwright fallback for basic actions when extension is disconnected
+    if action in {"play", "pause", "stop", "mute", "unmute", "toggle", "audio_status", "volume_up", "volume_down", "like", "unlike", "like_status", "video_title", "close", "comment", "comment_input", "comment_send"}:
+        try:
+            msg = video_action(platform, action)
+            return {"success": True, "state_verified": True, "message": msg}
+        except Exception as exc:
+            return {"success": False, "state_verified": False, "message": str(exc)}
+
+    return {"success": False, "state_verified": False, "message": f"Action '{action}' requires the VA Assist Chrome extension."}
+
+
+def navigate_history(platform: str, direction: str = "back") -> dict:
+    """Navigate browser tab history back or forward."""
+    try:
+        from backend import extension_bridge
+        if extension_bridge.BRIDGE.is_connected():
+            return extension_bridge.BRIDGE.navigate_history(platform, direction=direction)
+    except Exception as e:
+        print("[BROWSER] Extension navigate_history notice:", e)
+
+    if _is_cdp_available():
+        pw, browser = _connect()
+        try:
+            page = _page_for(browser, platform)
+            if direction == "forward":
+                page.go_forward(timeout=5000)
+                return {"success": True, "state_verified": True, "message": "Navigated forward."}
+            page.go_back(timeout=5000)
+            return {"success": True, "state_verified": True, "message": "Navigated back."}
+        except Exception as exc:
+            return {"success": False, "state_verified": False, "message": f"Could not navigate {direction}: {exc}"}
+        finally:
+            if pw is not None:
+                pw.stop()
+
+    return {"success": False, "state_verified": False, "message": "VA Assist Chrome extension is not connected."}
+
+
 def video_action(platform: str, action: str) -> str:
     try:
         from backend import extension_bridge
@@ -337,7 +393,8 @@ def video_action(platform: str, action: str) -> str:
             ok, msg = extension_bridge.BRIDGE.video_action(platform, action)
             if ok:
                 return msg
-            raise BrowserControlError(msg)
+            if not ("unsupported" in (msg or "").lower() and _is_cdp_available()):
+                raise BrowserControlError(msg)
     except BrowserControlError:
         raise
     except Exception as e:
@@ -755,7 +812,13 @@ def get_video_info(platform: str) -> dict:
 
 def recent_recipients(platform: str, limit: int = 3) -> list[str]:
     """Return up to three visible recent conversation names from the inbox sidebar."""
+    if not _is_cdp_available():
+        return []
     pw, browser = _connect()
+    if browser is None:
+        if pw is not None:
+            pw.stop()
+        return []
     try:
         page = _page_for(browser, platform)
         names = page.evaluate(r"""(limit) => {

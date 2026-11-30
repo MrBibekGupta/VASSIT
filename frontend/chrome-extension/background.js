@@ -316,6 +316,17 @@ async function handleBackendCommand(action, params) {
         platform: params.platform
       });
 
+    case "social_action":
+      return await routeToContentScript(params.platform, {
+        type: "social_action",
+        platform: params.platform,
+        action: params.action,
+        payload: params.payload || {}
+      });
+
+    case "navigate_history":
+      return await navigateTabHistory(params.platform, params.direction || "back");
+
     case "extract_search_results":
       return await routeToContentScript(params.engine || "google", {
         type: "extract_search_results",
@@ -666,3 +677,42 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 });
+
+/**
+ * Navigate browser tab history back or forward
+ */
+async function navigateTabHistory(platform, direction) {
+  try {
+    let targetTab = null;
+    const allTabs = await chrome.tabs.query({});
+    const activeTabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const currentActive = activeTabs[0] || (await chrome.tabs.query({ active: true }))[0];
+
+    if (platform) {
+      const siteClean = platform.toLowerCase().trim();
+      const hosts = PLATFORM_HOSTS[siteClean] || [siteClean];
+      if (currentActive && currentActive.url && hosts.some(h => currentActive.url.toLowerCase().includes(h))) {
+        targetTab = currentActive;
+      } else {
+        targetTab = allTabs.find(t => t.url && hosts.some(h => t.url.toLowerCase().includes(h))) || currentActive;
+      }
+    } else {
+      targetTab = currentActive;
+    }
+
+    if (!targetTab || !targetTab.id || isLocalOrInternalUrl(targetTab.url)) {
+      return { success: false, error: "No external platform tab found to navigate." };
+    }
+
+    await chrome.tabs.update(targetTab.id, { active: true });
+    if (direction === "forward") {
+      await chrome.tabs.goForward(targetTab.id);
+      return { success: true, state_verified: true, message: "Navigated forward." };
+    } else {
+      await chrome.tabs.goBack(targetTab.id);
+      return { success: true, state_verified: true, message: "Navigated back." };
+    }
+  } catch (err) {
+    return { success: false, state_verified: false, error: err.message, message: `Could not navigate ${direction}: ${err.message}` };
+  }
+}

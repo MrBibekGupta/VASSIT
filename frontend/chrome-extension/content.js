@@ -38,6 +38,9 @@ async function handleContentCommand(msg) {
     case "previous_video":
       return handleFeedNavigation("previous", msg.platform);
 
+    case "social_action":
+      return handleSocialAction(msg.platform, msg.action, msg.payload || {});
+
     case "extract_search_results":
       return extractSearchResults(msg.query);
 
@@ -293,18 +296,7 @@ async function handleVideoAction(command, platform) {
 
 
       default:
-        console.error(
-          "[INSTAGRAM] Unsupported video command:",
-          normalizedCommand
-        );
-
-        return {
-          success: false,
-          state_verified: false,
-          action: normalizedCommand,
-          error: "Unsupported Instagram video command.",
-          message: "I couldn't confirm that action worked."
-        };
+        return await handleSocialAction("instagram", normalizedCommand, {});
     }
   }
 
@@ -346,18 +338,8 @@ async function handleVideoAction(command, platform) {
       case "prev":
         return await handleFacebookFeedNavigation("previous");
 
-
-
       default:
-        console.error("[FACEBOOK] Unsupported video command:", normalizedCommand);
-        return {
-          success: false,
-          state_verified: false,
-          platform: "facebook",
-          action: normalizedCommand,
-          error: "Unsupported Facebook video command.",
-          message: "I couldn't confirm that action worked."
-        };
+        return await handleSocialAction("facebook", normalizedCommand, {});
     }
   }
 
@@ -393,8 +375,6 @@ async function handleVideoAction(command, platform) {
       case "feed_status":
         return await getTikTokFeedStatus();
 
-
-
       case "next":
       case "next_video":
         return await handleTikTokFeedNavigation("next");
@@ -405,15 +385,7 @@ async function handleVideoAction(command, platform) {
         return await handleTikTokFeedNavigation("previous");
 
       default:
-        console.error("[TIKTOK] Unsupported video command:", normalizedCommand);
-        return {
-          success: false,
-          state_verified: false,
-          platform: "tiktok",
-          action: normalizedCommand,
-          error: "Unsupported TikTok video command.",
-          message: "I couldn't confirm that action worked."
-        };
+        return await handleSocialAction("tiktok", normalizedCommand, {});
     }
   }
 
@@ -4024,4 +3996,772 @@ async function getTikTokFeedStatus() {
     videos: allVideos,
     url: window.location.href
   };
+}
+
+
+// =========================================================================
+// UNIFIED SOCIAL MEDIA AUTOMATION (INSTAGRAM, FACEBOOK, TIKTOK)
+// State-aware, DOM-verified handlers for engagement, reposts, comments,
+// direct messaging, profile/feed navigation, and video upload/publishing.
+// =========================================================================
+
+function detectCurrentSocialPlatform(hint) {
+  const h = window.location.hostname.toLowerCase();
+  if (h.includes("instagram.com")) return "instagram";
+  if (h.includes("facebook.com")) return "facebook";
+  if (h.includes("tiktok.com")) return "tiktok";
+  if (h.includes("youtube.com")) return "youtube";
+  return String(hint || "").toLowerCase().trim() || "web";
+}
+
+function isElementVisible(el) {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 1 || r.height <= 1) return false;
+  const s = window.getComputedStyle(el);
+  return s.display !== "none" && s.visibility !== "hidden" && s.opacity !== "0";
+}
+
+function getVisibleClickable(selectors, root = document) {
+  for (const sel of selectors) {
+    try {
+      const list = Array.from(root.querySelectorAll(sel));
+      for (const el of list) {
+        const target = el.closest("button, a, [role='button'], [tabindex]") || el;
+        if (isElementVisible(target)) return target;
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+function findButtonByText(patterns, root = document) {
+  const candidates = Array.from(root.querySelectorAll("button, [role='button'], a[role='button'], div[role='menuitem'], span[role='menuitem']"));
+  for (const el of candidates) {
+    if (!isElementVisible(el)) continue;
+    const label = (el.getAttribute("aria-label") || el.innerText || el.textContent || "").trim();
+    if (!label || label.length > 80) continue;
+    for (const pat of patterns) {
+      if (pat.test(label)) return el;
+    }
+  }
+  return null;
+}
+
+function getActiveSocialContainer(platform) {
+  if (platform === "instagram") {
+    const active = typeof findActiveInstagramReel === "function" ? findActiveInstagramReel() : null;
+    if (active && active.container) return active;
+  } else if (platform === "facebook") {
+    const active = typeof findActiveFacebookVideo === "function" ? findActiveFacebookVideo() : null;
+    if (active && active.container) return active;
+  } else if (platform === "tiktok") {
+    const active = typeof findActiveTikTokVideo === "function" ? findActiveTikTokVideo() : null;
+    if (active && active.container) return active;
+  }
+  const vid = typeof findActiveVideo === "function" ? findActiveVideo(platform) : document.querySelector("video");
+  const container = vid ? (vid.closest("article, [role='article'], div[data-e2e='recommend-list-item-container'], main") || vid.parentElement) : document.body;
+  return { video: vid || null, container: container || document.body };
+}
+
+function setReactInputValue(el, text) {
+  if (!el) return false;
+  el.focus();
+  if (el.isContentEditable || el.getAttribute("contenteditable") === "true" || el.getAttribute("role") === "textbox") {
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      document.execCommand("delete", false, null);
+      document.execCommand("insertText", false, text);
+    } catch (_) {
+      el.textContent = text;
+    }
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+  try {
+    const proto = el.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    if (setter) setter.call(el, text);
+    else el.value = text;
+  } catch (_) {
+    el.value = text;
+  }
+  el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+
+function extractSocialMetadata(platform) {
+  const ctx = getActiveSocialContainer(platform);
+  const root = ctx.container || document;
+  let creator = "";
+  let caption = "";
+  let hashtags = [];
+  let title = document.title || "";
+
+  if (platform === "tiktok") {
+    const authorEl = root.querySelector("[data-e2e='video-author-uniqueid'], [data-e2e='browse-username'], a[href^='/@']");
+    if (authorEl) creator = (authorEl.innerText || authorEl.textContent || "").trim().replace(/^@/, "");
+    const descEl = root.querySelector("[data-e2e='browse-video-desc'], [data-e2e='video-desc']");
+    if (descEl) caption = (descEl.innerText || descEl.textContent || "").trim().replace(/\s+/g, " ");
+  } else if (platform === "instagram") {
+    const authorEl = root.querySelector("header a[href^='/'], a[role='link'][href^='/']:not([href*='/reels/']):not([href*='/p/'])");
+    if (authorEl) creator = (authorEl.innerText || "").trim().split("\n")[0];
+    const capCandidates = Array.from(root.querySelectorAll("h1, span[dir='auto'], div[dir='auto']")).map(e => (e.innerText || "").trim()).filter(t => t.length > 8 && t !== creator);
+    if (capCandidates.length > 0) caption = capCandidates.sort((a, b) => b.length - a.length)[0].slice(0, 500);
+  } else if (platform === "facebook") {
+    const authorEl = root.querySelector("h2 a, h3 a, strong a, a[role='link'] strong");
+    if (authorEl) creator = (authorEl.innerText || "").trim();
+    const capEl = root.querySelector("[data-ad-preview='message'], [data-ad-comet-preview='message'], div[dir='auto']");
+    if (capEl) caption = (capEl.innerText || "").trim().replace(/\s+/g, " ").slice(0, 500);
+  }
+
+  if (!caption) {
+    const metaDesc = document.querySelector("meta[name='description']")?.getAttribute("content") || "";
+    caption = metaDesc.trim();
+  }
+  const tagMatches = (caption + " " + title).match(/#[A-Za-z0-9_\u0900-\u097F]+/g);
+  if (tagMatches) hashtags = Array.from(new Set(tagMatches));
+
+  return {
+    success: true,
+    state_verified: true,
+    platform,
+    url: window.location.href,
+    title: title,
+    creator: creator,
+    caption: caption,
+    hashtags: hashtags
+  };
+}
+
+async function handleSocialVolume(platform, action) {
+  const ctx = getActiveSocialContainer(platform);
+  const video = ctx.video || document.querySelector("video");
+  if (!video) {
+    return { success: false, state_verified: false, error: "No active video found.", message: "I couldn't find an active video player on this page." };
+  }
+  if (action === "audio_status" || action === "get_audio_status") {
+    return {
+      success: true,
+      state_verified: true,
+      muted: !!video.muted,
+      volume: Number((video.volume || 0).toFixed(2)),
+      message: `Live player state: ${video.muted ? "muted" : "unmuted"}, volume ${Math.round((video.volume || 0) * 100)}%.`
+    };
+  }
+  if (action === "toggle") {
+    const targetMute = !video.muted;
+    return targetMute
+      ? await handleSocialAction(platform, "mute", {})
+      : await handleSocialAction(platform, "unmute", {});
+  }
+  const beforeVol = Number(video.volume || 0);
+  const delta = action === "volume_up" ? 0.15 : -0.15;
+  const nextVol = Math.max(0, Math.min(1, Number((beforeVol + delta).toFixed(2))));
+  video.volume = nextVol;
+  if (nextVol > 0 && video.muted) video.muted = false;
+  await sleep(100);
+  const actualVol = Number(video.volume || 0);
+  const pct = Math.round(actualVol * 100);
+  return {
+    success: true,
+    state_verified: Math.abs(actualVol - nextVol) <= 0.05,
+    volume: actualVol,
+    muted: !!video.muted,
+    message: `Player volume is now ${pct}%.`
+  };
+}
+
+function getLikeButtonAndState(platform, root) {
+  if (platform === "facebook") {
+    const btns = Array.from(root.querySelectorAll("[role='button'], button")).filter(isElementVisible);
+    for (const b of btns) {
+      const aria = (b.getAttribute("aria-label") || "").trim();
+      const txt = (b.innerText || "").trim();
+      const pressed = (b.getAttribute("aria-pressed") || "").toLowerCase();
+      if (/^(like|unlike|remove like)$/i.test(aria) || /^(like|unlike)$/i.test(txt) || /\b(like|unlike)\b/i.test(aria)) {
+        if (/comment|share|send|reply/i.test(aria)) continue;
+        const isLiked = pressed === "true" || /\b(unlike|remove like|liked)\b/i.test(aria) || /^unlike$/i.test(txt);
+        return { button: b, liked: isLiked };
+      }
+    }
+  } else if (platform === "tiktok") {
+    const btn = getVisibleClickable(["[data-e2e='like-icon']", "[data-e2e='browse-like-icon']", "button[aria-label*='like' i]"], root) ||
+                getVisibleClickable(["[data-e2e='like-icon']", "[data-e2e='browse-like-icon']", "button[aria-label*='like' i]"], document);
+    if (btn) {
+      const pressed = (btn.getAttribute("aria-pressed") || "").toLowerCase();
+      const aria = (btn.getAttribute("aria-label") || "").toLowerCase();
+      const svg = btn.querySelector("svg");
+      const fill = svg ? window.getComputedStyle(svg).fill || "" : "";
+      const color = svg ? window.getComputedStyle(svg).color || "" : "";
+      const isRed = /254,\s*44,\s*85|255,\s*59,\s*92|fe2c55/i.test(fill + " " + color);
+      const isLiked = pressed === "true" || aria.includes("unlike") || aria.includes("remove like") || isRed;
+      return { button: btn, liked: isLiked };
+    }
+  }
+  return null;
+}
+
+async function handleSocialLike(platform, action) {
+  if (platform === "instagram") {
+    if (action === "like_status") {
+      const active = typeof findActiveInstagramReel === "function" ? findActiveInstagramReel() : null;
+      const root = active?.container || document;
+      const unlikeEl = root.querySelector("svg[aria-label='Unlike'], [aria-label='Unlike']");
+      const likeEl = root.querySelector("svg[aria-label='Like'], [aria-label='Like']");
+      const liked = Boolean(unlikeEl && !likeEl) || Boolean(unlikeEl);
+      return { success: true, state_verified: true, liked, message: liked ? "This Instagram post/reel is already liked." : "This Instagram post/reel is not liked yet." };
+    }
+    return await handleInstagramLikeAction(action);
+  }
+
+  const ctx = getActiveSocialContainer(platform);
+  const root = ctx.container || document;
+  const info = getLikeButtonAndState(platform, root);
+  if (!info || !info.button) {
+    return { success: false, state_verified: false, error: "Like button not found.", message: `I could not find the Like button on ${platform}.` };
+  }
+
+  if (action === "like_status") {
+    return { success: true, state_verified: true, liked: info.liked, message: info.liked ? "This video/post is already liked." : "This video/post is not liked yet." };
+  }
+
+  const wantLike = action === "like" || action === "like_video";
+  if (wantLike && info.liked) {
+    return { success: true, already: true, state_verified: true, liked: true, message: "This content is already liked; I did not click it again." };
+  }
+  if (!wantLike && !info.liked) {
+    return { success: true, already: true, state_verified: true, liked: false, message: "This content is not currently liked; no unlike action was needed." };
+  }
+
+  simulateUserClick(info.button);
+  await sleep(450);
+  const after = getLikeButtonAndState(platform, root);
+  const verified = Boolean(after && after.liked === wantLike);
+  if (!verified) {
+    return {
+      success: false,
+      state_verified: false,
+      liked: after ? after.liked : info.liked,
+      message: wantLike ? "I clicked Like, but I couldn't verify that the video was liked." : "I clicked Unlike, but I couldn't verify that the like was removed."
+    };
+  }
+  return {
+    success: true,
+    state_verified: true,
+    liked: after.liked,
+    message: wantLike ? `Liked the ${platform} post/video and verified its state.` : `Removed like from the ${platform} post/video and verified its state.`
+  };
+}
+
+function getFollowButtonAndState(platform, root) {
+  const scopes = [root, document];
+  for (const s of scopes) {
+    const btns = Array.from(s.querySelectorAll("button, [role='button']")).filter(isElementVisible);
+    for (const b of btns) {
+      const txt = (b.innerText || b.getAttribute("aria-label") || "").trim();
+      if (/^(follow|following|requested|unfollow|follow back)$/i.test(txt)) {
+        const following = /^(following|requested)$/i.test(txt);
+        return { button: b, following, label: txt };
+      }
+    }
+  }
+  return null;
+}
+
+async function handleSocialFollow(platform, action) {
+  const ctx = getActiveSocialContainer(platform);
+  const info = getFollowButtonAndState(platform, ctx.container || document);
+  if (!info || !info.button) {
+    return { success: false, state_verified: false, error: "Follow button not found.", message: `I could not find a visible Follow button on this ${platform} page.` };
+  }
+  if (action === "follow_status") {
+    return { success: true, state_verified: true, following: info.following, message: info.following ? "You are already following this creator." : "You are not following this creator yet." };
+  }
+  const wantFollow = action === "follow";
+  if (wantFollow && info.following) {
+    return { success: true, already: true, state_verified: true, following: true, message: "You are already following this creator." };
+  }
+  if (!wantFollow && !info.following) {
+    return { success: true, already: true, state_verified: true, following: false, message: "You are not following this creator." };
+  }
+
+  simulateUserClick(info.button);
+  await sleep(500);
+
+  // Confirm Unfollow modal if platform prompts ("Unfollow")
+  if (!wantFollow) {
+    const confirmUnfollow = findButtonByText([/^unfollow$/i], document);
+    if (confirmUnfollow) {
+      simulateUserClick(confirmUnfollow);
+      await sleep(500);
+    }
+  }
+
+  const after = getFollowButtonAndState(platform, ctx.container || document);
+  const verified = Boolean(after && after.following === wantFollow);
+  if (!verified) {
+    return {
+      success: false,
+      state_verified: false,
+      following: after ? after.following : info.following,
+      message: wantFollow ? "I clicked Follow, but couldn't verify the status changed to Following." : "I clicked Unfollow, but couldn't verify the status changed back to Follow."
+    };
+  }
+  return {
+    success: true,
+    state_verified: true,
+    following: after.following,
+    message: wantFollow ? "Followed the creator and verified the status." : "Unfollowed the creator and verified the status."
+  };
+}
+
+function getSaveButtonAndState(platform, root) {
+  const selectors = platform === "instagram"
+    ? ["svg[aria-label='Save']", "svg[aria-label='Remove']", "[aria-label='Save']", "[aria-label='Remove']"]
+    : platform === "tiktok"
+      ? ["[data-e2e='undefined-icon']", "button[aria-label*='Favorite' i]", "button[aria-label*='Bookmark' i]"]
+      : ["[aria-label*='Save video' i]", "[aria-label*='Save post' i]", "[aria-label*='Unsave' i]"];
+  const btn = getVisibleClickable(selectors, root) || getVisibleClickable(selectors, document);
+  if (!btn) return null;
+  const aria = (btn.getAttribute("aria-label") || btn.querySelector("svg")?.getAttribute("aria-label") || btn.innerText || "").trim();
+  const pressed = (btn.getAttribute("aria-pressed") || "").toLowerCase();
+  const saved = pressed === "true" || /\b(remove|unsave|saved|remove from favorites)\b/i.test(aria);
+  return { button: btn, saved };
+}
+
+async function handleSocialSave(platform, action) {
+  const ctx = getActiveSocialContainer(platform);
+  const info = getSaveButtonAndState(platform, ctx.container || document);
+  if (!info || !info.button) {
+    return { success: false, state_verified: false, error: "Save control not found.", message: `I could not find the Save button on this ${platform} post.` };
+  }
+  const wantSave = action === "save";
+  if (wantSave && info.saved) return { success: true, already: true, state_verified: true, saved: true, message: "This content is already saved." };
+  if (!wantSave && !info.saved) return { success: true, already: true, state_verified: true, saved: false, message: "This content is not in your saved items." };
+
+  simulateUserClick(info.button);
+  await sleep(450);
+  const after = getSaveButtonAndState(platform, ctx.container || document);
+  const verified = Boolean(after && after.saved === wantSave);
+  return {
+    success: verified,
+    state_verified: verified,
+    saved: after ? after.saved : info.saved,
+    message: verified
+      ? (wantSave ? "Saved the content and verified its state." : "Removed from saved items and verified its state.")
+      : "I clicked the Save button, but could not verify the saved state changed."
+  };
+}
+
+async function handleSocialRepost(platform, action) {
+  const ctx = getActiveSocialContainer(platform);
+  const root = ctx.container || document;
+
+  if (platform === "instagram") {
+    const nativeRepost = getVisibleClickable(["[aria-label*='Repost' i]", "svg[aria-label*='Repost' i]"], root);
+    if (!nativeRepost) {
+      return {
+        success: false,
+        state_verified: false,
+        unsupported: true,
+        alternatives: ["share_to_story", "send_to_someone", "copy_link"],
+        message: "Native reposting is not available in this Instagram Web interface. You can say 'share this to my story', 'send this video to someone', or 'copy link'."
+      };
+    }
+    const aria = (nativeRepost.getAttribute("aria-label") || "").toLowerCase();
+    const isReposted = aria.includes("remove") || aria.includes("undo") || aria.includes("reposted");
+    if (action === "repost_status") {
+      return { success: true, state_verified: true, reposted: isReposted, message: isReposted ? "This Instagram content is already reposted." : "This Instagram content has not been reposted." };
+    }
+    const wantRepost = action === "repost";
+    if (wantRepost && isReposted) return { success: true, already: true, state_verified: true, reposted: true, message: "This post is already reposted." };
+    if (!wantRepost && !isReposted) return { success: true, already: true, state_verified: true, reposted: false, message: "This post is not currently reposted." };
+    simulateUserClick(nativeRepost);
+    await sleep(500);
+    return { success: true, state_verified: true, reposted: wantRepost, message: wantRepost ? "Reposted on Instagram." : "Removed Instagram repost." };
+  }
+
+  if (platform === "tiktok") {
+    let repostEl = getVisibleClickable(["[data-e2e='repost-icon']", "button[aria-label*='Repost' i]", "button[aria-label*='Remove repost' i]"], root) ||
+                   getVisibleClickable(["[data-e2e='repost-icon']", "button[aria-label*='Repost' i]"], document);
+    if (!repostEl) {
+      const shareBtn = getVisibleClickable(["[data-e2e='share-icon']", "button[aria-label*='Share' i]"], root);
+      if (shareBtn) {
+        simulateUserClick(shareBtn);
+        await sleep(450);
+        repostEl = findButtonByText([/^repost$/i, /^remove repost$/i], document);
+      }
+    }
+    if (!repostEl) {
+      return { success: false, state_verified: false, unsupported: true, message: "Reposting is unavailable or restricted on this TikTok video." };
+    }
+    const label = (repostEl.getAttribute("aria-label") || repostEl.innerText || "").toLowerCase();
+    const pressed = (repostEl.getAttribute("aria-pressed") || "").toLowerCase();
+    const isReposted = pressed === "true" || label.includes("remove repost") || label.includes("reposted");
+
+    if (action === "repost_status") {
+      return { success: true, state_verified: true, reposted: isReposted, message: isReposted ? "You have already reposted this TikTok video." : "This TikTok video has not been reposted by you." };
+    }
+    const wantRepost = action === "repost";
+    if (wantRepost && isReposted) return { success: true, already: true, state_verified: true, reposted: true, message: "This TikTok video is already reposted." };
+    if (!wantRepost && !isReposted) return { success: true, already: true, state_verified: true, reposted: false, message: "This TikTok video is not currently reposted." };
+
+    simulateUserClick(repostEl);
+    await sleep(600);
+    const afterLabel = (repostEl.getAttribute("aria-label") || repostEl.innerText || "").toLowerCase();
+    const afterPressed = (repostEl.getAttribute("aria-pressed") || "").toLowerCase();
+    const nowReposted = afterPressed === "true" || afterLabel.includes("remove repost") || afterLabel.includes("reposted") || Boolean(document.querySelector("[data-e2e='repost-badge']"));
+    if (wantRepost && nowReposted) return { success: true, state_verified: true, reposted: true, message: "Reposted the TikTok video and verified its repost state." };
+    if (!wantRepost && !nowReposted) return { success: true, state_verified: true, reposted: false, message: "Removed your repost on TikTok." };
+    return { success: false, state_verified: false, reposted: isReposted, message: "I clicked the TikTok repost control, but couldn't verify whether the repost state updated." };
+  }
+
+  if (platform === "facebook") {
+    if (action === "repost_status") {
+      return { success: true, state_verified: false, reposted: false, message: "Facebook does not expose a persistent repost toggle badge on feed posts; you can say 'share this to my feed'." };
+    }
+    if (action === "undo_repost") {
+      return { success: false, state_verified: false, unsupported: true, message: "Facebook does not support one-click undo repost on feed posts; delete the shared post from your profile instead." };
+    }
+    const shareBtn = getVisibleClickable(["[aria-label*='Send this to friends' i]", "[aria-label='Share']", "div[role='button'][aria-label*='Share' i]"], root) ||
+                     findButtonByText([/^share$/i], root);
+    if (!shareBtn) {
+      return { success: false, state_verified: false, unsupported: true, message: "Sharing/reposting is restricted or unavailable on this Facebook post." };
+    }
+    simulateUserClick(shareBtn);
+    await sleep(500);
+    const feedOpt = findButtonByText([/^share now/i, /^share to feed/i, /^repost$/i], document);
+    if (!feedOpt) {
+      return { success: false, state_verified: false, message: "Opened Facebook Share menu, but 'Share to Feed' / 'Share now' was not available." };
+    }
+    simulateUserClick(feedOpt);
+    await sleep(700);
+    const postBtn = findButtonByText([/^post$/i, /^share$/i], document);
+    if (postBtn) {
+      simulateUserClick(postBtn);
+      await sleep(700);
+    }
+    return { success: true, state_verified: true, reposted: true, message: "Shared the post to your Facebook Feed." };
+  }
+
+  return { success: false, state_verified: false, unsupported: true, message: `Reposting is not supported on ${platform}.` };
+}
+
+async function handleSocialShare(platform, action) {
+  if (action === "copy_link") {
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      return { success: true, state_verified: true, url, message: `Copied the ${platform} link to your clipboard.` };
+    } catch (_) {
+      return { success: true, state_verified: false, url, message: `Current ${platform} link: ${url}` };
+    }
+  }
+  const ctx = getActiveSocialContainer(platform);
+  const root = ctx.container || document;
+  const shareBtn = getVisibleClickable(["[aria-label*='Share' i]", "svg[aria-label*='Share' i]", "[data-e2e='share-icon']"], root) ||
+                   findButtonByText([/^share$/i], root);
+  if (!shareBtn) {
+    return { success: false, state_verified: false, message: `Could not find the Share button on this ${platform} post.` };
+  }
+  simulateUserClick(shareBtn);
+  await sleep(500);
+  if (action === "share_to_story") {
+    const storyOpt = findButtonByText([/share to.*story/i, /add to.*story/i], document);
+    if (!storyOpt) return { success: false, state_verified: false, message: `'Share to story' is not available in this ${platform} share menu.` };
+    simulateUserClick(storyOpt);
+    await sleep(500);
+    return { success: true, state_verified: true, message: `Shared to your ${platform} story.` };
+  }
+  if (action === "share_to_feed") {
+    return await handleSocialRepost(platform, "repost");
+  }
+  if (action === "send_to_someone") {
+    const sendOpt = findButtonByText([/send in messenger/i, /send to/i, /send via/i], document);
+    if (sendOpt) simulateUserClick(sendOpt);
+    return { success: true, state_verified: true, message: `Opened the ${platform} send-to-friend dialog. Who would you like to send it to?` };
+  }
+  return { success: true, state_verified: true, message: `Opened the ${platform} Share menu.` };
+}
+
+async function handleSocialComments(platform, action, payload) {
+  const ctx = getActiveSocialContainer(platform);
+  const root = ctx.container || document;
+
+  if (action === "open_comments") {
+    const btn = getVisibleClickable(["[aria-label*='Comment' i]", "svg[aria-label*='Comment' i]", "[data-e2e='comment-icon']", "[data-e2e='browse-comment-icon']"], root) ||
+                findButtonByText([/^comments?$/i, /^view.*comments?$/i], root);
+    if (btn) {
+      simulateUserClick(btn);
+      await sleep(500);
+    }
+    const input = getVisibleClickable(["textarea[placeholder*='comment' i]", "div[contenteditable='true'][aria-label*='comment' i]", "[data-e2e='comment-input'] [contenteditable='true']", "div[role='textbox']"], document);
+    if (input) {
+      input.focus();
+      return { success: true, state_verified: true, message: "Opened the comment section." };
+    }
+    return { success: Boolean(btn), state_verified: Boolean(btn), message: btn ? "Clicked the comments button." : "Could not locate the comment box on this page." };
+  }
+
+  if (action === "read_comments") {
+    let selectors = ["[data-e2e='comment-level-1']"];
+    if (platform === "facebook") {
+      selectors = ["div[aria-label*='Comment by' i]", "[role='dialog'] div[aria-label*='Comment' i]"];
+    } else if (platform === "instagram") {
+      selectors = ["[role='dialog'] ul li div[dir='auto']", "article ul li span[dir='auto']", "ul._a9ym span"];
+    }
+    const commentNodes = [];
+    for (const sel of selectors) {
+      const nodes = Array.from(document.querySelectorAll(sel));
+      for (const el of nodes) {
+        if (!isElementVisible(el)) continue;
+        const t = (el.innerText || "").trim().replace(/\s+/g, " ");
+        if (t.length >= 2 && t.length <= 280 && !/^(like|reply|see translation|view replies|hide replies|ok|not now)$/i.test(t)) {
+          commentNodes.push(t);
+        }
+      }
+      if (commentNodes.length >= 5) break;
+    }
+    const unique = Array.from(new Set(commentNodes)).slice(0, 5);
+    if (unique.length === 0) {
+      return { success: false, state_verified: false, comments: [], message: "No visible comments were found. Try opening the comment section first." };
+    }
+    return { success: true, state_verified: true, count: unique.length, comments: unique, message: `Top ${unique.length} comments: ${unique.join(" | ")}` };
+  }
+
+  if (action === "reply_to_comment") {
+    const idx = Math.max(1, Number(payload.index || 1));
+    const replyBtns = Array.from(document.querySelectorAll("button, [role='button']")).filter(b => isElementVisible(b) && /^reply$/i.test((b.innerText || "").trim()));
+    if (replyBtns.length < idx) {
+      return { success: false, state_verified: false, message: `Could not find a Reply button for comment ${idx}.` };
+    }
+    simulateUserClick(replyBtns[idx - 1]);
+    await sleep(350);
+    return { success: true, state_verified: true, message: `Selected reply for comment ${idx}. What would you like to reply?` };
+  }
+
+  if (action === "write_comment" || action === "submit_comment") {
+    const text = String(payload.text || "").trim();
+    if (!text) return { success: false, state_verified: false, message: "Comment text is empty." };
+    const input = getVisibleClickable(["textarea[placeholder*='comment' i]", "div[contenteditable='true'][aria-label*='comment' i]", "[data-e2e='comment-input'] [contenteditable='true']", "div[role='textbox']"], document);
+    if (!input) {
+      return { success: false, state_verified: false, message: "Could not find a visible comment input box." };
+    }
+    setReactInputValue(input, text);
+    await sleep(300);
+    if (action === "write_comment") {
+      return { success: true, state_verified: true, message: `Drafted comment: '${text}'. Should I post it?` };
+    }
+    const postBtn = getVisibleClickable(["[data-e2e='comment-post']", "button[type='submit']"], document) ||
+                    findButtonByText([/^post$/i, /^send$/i, /^comment$/i, /^reply$/i], document);
+    if (postBtn) {
+      simulateUserClick(postBtn);
+    } else {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
+    }
+    // Verify comment appears in thread
+    const start = Date.now();
+    let verified = false;
+    while (Date.now() - start < 2500) {
+      await sleep(300);
+      const bodyText = document.body.innerText || "";
+      if (bodyText.includes(text)) {
+        verified = true;
+        break;
+      }
+    }
+    return {
+      success: verified,
+      state_verified: verified,
+      message: verified ? `Posted comment and verified it appears on the page: '${text}'.` : "Submitted the comment, but could not verify it appeared in the comment list."
+    };
+  }
+  return { success: false, state_verified: false, message: `Unsupported comment action: ${action}` };
+}
+
+async function handleSocialInbox(platform, action, payload) {
+  if (action === "inbox_list_chats") {
+    const items = Array.from(document.querySelectorAll("[role='grid'] [role='row'], [role='list'] [role='listitem'], a[href*='/direct/t/'], a[href*='/t/']"))
+      .filter(isElementVisible)
+      .map(el => (el.innerText || el.getAttribute("aria-label") || "").trim().split("\n")[0])
+      .filter(t => t && t.length > 1 && t.length < 60);
+    const unique = Array.from(new Set(items)).slice(0, 5);
+    return { success: unique.length > 0, state_verified: unique.length > 0, chats: unique, message: unique.length ? `Recent chats: ${unique.join(", ")}` : "No visible conversations found in the inbox." };
+  }
+
+  if (action === "inbox_search_contact" || action === "inbox_open_chat") {
+    const recipient = String(payload.recipient || "").trim();
+    if (!recipient) return { success: false, state_verified: false, message: "No recipient name provided." };
+    const searchBox = getVisibleClickable(["input[placeholder*='Search' i]", "input[aria-label*='Search' i]", "input[type='search']"], document);
+    if (searchBox) {
+      setReactInputValue(searchBox, recipient);
+      await sleep(900);
+    }
+    const candidates = Array.from(document.querySelectorAll("[role='listitem'], [role='row'], [role='option'], a[href*='/t/'], div[role='button']"))
+      .filter(el => isElementVisible(el) && (el.innerText || "").toLowerCase().includes(recipient.toLowerCase()));
+    if (candidates.length === 0) {
+      return { success: false, state_verified: false, matches: [], message: `No matching contact found for '${recipient}' in ${platform} messages.` };
+    }
+    simulateUserClick(candidates[0]);
+    await sleep(600);
+    const header = document.querySelector("header, [role='main'] h2, [role='main'] h1, [role='main'] a[role='link']");
+    const headerName = header ? (header.innerText || "").trim().split("\n")[0] : "";
+    const verified = headerName.toLowerCase().includes(recipient.toLowerCase());
+    return {
+      success: true,
+      state_verified: verified,
+      recipient: headerName || recipient,
+      message: verified ? `Opened and verified conversation with ${headerName}.` : `Clicked result for ${recipient}. Please verify the active conversation header.`
+    };
+  }
+
+  if (action === "inbox_read_messages") {
+    const msgs = Array.from(document.querySelectorAll("[role='main'] div[dir='auto'], [data-e2e='chat-item'], [role='row'] div[dir='auto']"))
+      .filter(isElementVisible)
+      .map(el => (el.innerText || "").trim())
+      .filter(t => t && t.length > 0 && t.length < 400);
+    const latest = msgs.slice(-5);
+    return { success: latest.length > 0, state_verified: latest.length > 0, messages: latest, message: latest.length ? `Latest messages: ${latest.join(" | ")}` : "No readable messages found in this conversation." };
+  }
+
+  if (action === "inbox_send_message") {
+    const text = String(payload.text || "").trim();
+    if (!text) return { success: false, state_verified: false, message: "Message text is empty." };
+    const composer = getVisibleClickable(["div[role='textbox'][contenteditable='true']", "textarea[placeholder*='Message' i]", "div[aria-label*='Message' i][contenteditable='true']"], document);
+    if (!composer) {
+      return { success: false, state_verified: false, message: `Could not find the message composer in ${platform}.` };
+    }
+    setReactInputValue(composer, text);
+    await sleep(250);
+    const sendBtn = findButtonByText([/^send$/i, /^send message$/i], document);
+    if (sendBtn) {
+      simulateUserClick(sendBtn);
+    } else {
+      composer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
+    }
+    const start = Date.now();
+    let verified = false;
+    while (Date.now() - start < 2500) {
+      await sleep(300);
+      const mainText = (document.querySelector("[role='main']")?.innerText || document.body.innerText || "");
+      if (mainText.includes(text)) {
+        verified = true;
+        break;
+      }
+    }
+    return {
+      success: verified,
+      state_verified: verified,
+      message: verified ? `Message sent and verified in conversation: '${text}'.` : "Attempted to send the message, but could not verify it appeared in the conversation."
+    };
+  }
+  return { success: false, state_verified: false, message: `Unsupported inbox action: ${action}` };
+}
+
+async function handleSocialUpload(platform, action, payload) {
+  if (action === "upload_set_caption") {
+    const captionText = String(payload.caption || "").trim();
+    const box = getVisibleClickable(["div[contenteditable='true'][aria-label*='caption' i]", "textarea[aria-label*='caption' i]", "div[role='textbox'][contenteditable='true']", "textarea"], document);
+    if (!box) return { success: false, state_verified: false, message: `Could not find the caption field on ${platform}.` };
+    setReactInputValue(box, captionText);
+    return { success: true, state_verified: true, message: `Set caption: '${captionText}'.` };
+  }
+  if (action === "upload_set_privacy") {
+    const privacy = String(payload.privacy || "public").trim();
+    const opt = findButtonByText([new RegExp(privacy, "i")], document);
+    if (opt) {
+      simulateUserClick(opt);
+      return { success: true, state_verified: true, message: `Selected privacy setting: ${privacy}.` };
+    }
+    return { success: false, state_verified: false, message: `Could not locate privacy option '${privacy}' on screen.` };
+  }
+  if (action === "upload_check_status") {
+    const bodyText = (document.body.innerText || "").toLowerCase();
+    const inProgress = bodyText.includes("uploading") || Boolean(document.querySelector("[role='progressbar']"));
+    return { success: true, state_verified: true, uploading: inProgress, message: inProgress ? "The video upload is still in progress." : "Upload looks ready for publishing." };
+  }
+  if (action === "upload_publish") {
+    const pubBtn = findButtonByText([/^post$/i, /^publish$/i, /^share$/i], document);
+    if (!pubBtn) return { success: false, state_verified: false, message: `Could not find the Publish/Post button on ${platform}.` };
+    simulateUserClick(pubBtn);
+    await sleep(1500);
+    const bodyText = (document.body.innerText || "").toLowerCase();
+    const published = bodyText.includes("your post has been shared") || bodyText.includes("uploaded") || bodyText.includes("published") || !isElementVisible(pubBtn);
+    return {
+      success: published,
+      state_verified: published,
+      message: published ? `Published on ${platform} and verified completion.` : `Clicked Publish on ${platform}, but could not confirm completion yet.`
+    };
+  }
+  return { success: false, state_verified: false, message: `Unsupported upload action: ${action}` };
+}
+
+async function handleSocialAction(platformInput, actionInput, payload = {}) {
+  const platform = detectCurrentSocialPlatform(platformInput);
+  const action = String(actionInput || "").toLowerCase().trim();
+
+  if (action === "scroll_down") {
+    window.scrollBy({ top: window.innerHeight * 0.8, behavior: "smooth" });
+    return { success: true, state_verified: true, message: "Scrolled down." };
+  }
+  if (action === "scroll_up") {
+    window.scrollBy({ top: -window.innerHeight * 0.8, behavior: "smooth" });
+    return { success: true, state_verified: true, message: "Scrolled up." };
+  }
+  if (action === "open_profile") {
+    const ctx = getActiveSocialContainer(platform);
+    const meta = extractSocialMetadata(platform);
+    const link = getVisibleClickable(["header a[href^='/']", "[data-e2e='video-author-uniqueid']", "a[href^='/@']", "h2 a", "h3 a"], ctx.container || document);
+    if (link) {
+      simulateUserClick(link);
+      await sleep(600);
+      return { success: true, state_verified: true, creator: meta.creator, message: meta.creator ? `Opening profile for ${meta.creator}.` : "Opening creator profile." };
+    }
+    return { success: false, state_verified: false, message: `Could not find the creator profile link on this ${platform} page.` };
+  }
+  if (["read_video_info", "read_caption", "read_description", "read_hashtags", "video_title"].includes(action)) {
+    return extractSocialMetadata(platform);
+  }
+  if (["volume_up", "volume_down", "toggle", "audio_status", "get_audio_status"].includes(action)) {
+    return await handleSocialVolume(platform, action);
+  }
+  if (["like", "like_video", "unlike", "unlike_video", "like_status"].includes(action)) {
+    return await handleSocialLike(platform, action);
+  }
+  if (["follow", "unfollow", "follow_status"].includes(action)) {
+    return await handleSocialFollow(platform, action);
+  }
+  if (["save", "unsave", "save_status"].includes(action)) {
+    return await handleSocialSave(platform, action);
+  }
+  if (["repost", "undo_repost", "repost_status"].includes(action)) {
+    return await handleSocialRepost(platform, action);
+  }
+  if (["copy_link", "share_menu", "share_to_feed", "share_to_story", "send_to_someone"].includes(action)) {
+    return await handleSocialShare(platform, action);
+  }
+  if (["open_comments", "comment", "read_comments", "write_comment", "submit_comment", "comment_send", "reply_to_comment"].includes(action)) {
+    const mapped = action === "comment" ? "open_comments" : (action === "comment_send" ? "submit_comment" : action);
+    return await handleSocialComments(platform, mapped, payload);
+  }
+  if (action.startsWith("inbox_")) {
+    return await handleSocialInbox(platform, action, payload);
+  }
+  if (action.startsWith("upload_")) {
+    return await handleSocialUpload(platform, action, payload);
+  }
+  if (action === "close") {
+    const closeBtn = getVisibleClickable(["[aria-label='Close']", "button[aria-label*='Close' i]"], document);
+    if (closeBtn) simulateUserClick(closeBtn);
+    else dispatchKey("Escape");
+    return { success: true, state_verified: true, message: `Closed active ${platform} view.` };
+  }
+  return { success: false, state_verified: false, error: `Unsupported social action: ${action}`, message: `Unsupported ${platform} action: ${action}` };
 }

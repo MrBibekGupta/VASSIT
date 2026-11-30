@@ -50,6 +50,22 @@ _comment_draft = ""
 _video_audio_state = {}
 _video_volume_level = {}
 
+# Pending confirmation state for public/irreversible social actions (repost, share_to_feed, share_to_story, send_to_someone, upload_publish)
+_pending_social_confirm = None
+
+# Video upload & publishing workflow state
+_upload_state = "idle"  # idle | awaiting_file | awaiting_file_choice | awaiting_caption | awaiting_hashtags | awaiting_privacy | review
+_upload_data = {
+    "platform": "",
+    "file_path": "",
+    "file_name": "",
+    "candidates": [],
+    "caption": "",
+    "hashtags": "",
+    "privacy": "public",
+}
+_comment_reply_index = None
+
 
 PLATFORMS = {
     "facebook": {
@@ -183,8 +199,18 @@ class SocialPlatformState:
         self.audio_state: str = "unknown"     # muted | unmuted | unknown
         self.volume_level: float = 1.0
         self.like_state: str = "unknown"      # liked | unliked | unknown
+        self.follow_state: str = "unknown"    # following | not_following | unknown
+        self.save_state: str = "unknown"      # saved | unsaved | unknown
+        self.repost_state: str = "unknown"    # reposted | not_reposted | unknown
         self.video_title: str = ""
+        self.video_caption: str = ""
+        self.video_hashtags: list = []
+        self.current_creator: str = ""
+        self.visible_comments: list = []
         self.last_action: str = ""
+        self.last_action_verified: bool = False
+        self.last_reversible_action: str = ""
+        self.last_spoken_info: str = ""
         self.last_error: str = ""
         self.last_updated: float = time.time()
 
@@ -202,8 +228,16 @@ class SocialPlatformState:
             "audioState": self.audio_state,
             "volumeLevel": self.volume_level,
             "likeState": self.like_state,
+            "followState": self.follow_state,
+            "saveState": self.save_state,
+            "repostState": self.repost_state,
             "videoTitle": self.video_title,
+            "videoCaption": self.video_caption,
+            "videoHashtags": self.video_hashtags,
+            "currentCreator": self.current_creator,
             "lastAction": self.last_action,
+            "lastActionVerified": self.last_action_verified,
+            "lastReversibleAction": self.last_reversible_action,
             "lastError": self.last_error,
             "lastUpdated": self.last_updated,
         }
@@ -345,6 +379,15 @@ class BasePlatformAdapter:
         return self.open_home()
 
     def open_home(self) -> Tuple[bool, str]:
+        global _message_state, _message_draft_parts, _message_recipient, _message_recipient_confirmed, _comment_state, _comment_draft, _upload_state, _pending_social_confirm
+        _message_state = "idle"
+        _message_draft_parts = []
+        _message_recipient = ""
+        _message_recipient_confirmed = False
+        _comment_state = "idle"
+        _comment_draft = ""
+        _upload_state = "idle"
+        _pending_social_confirm = None
         url = self.config.get("home", "")
         self.manager.set_active_platform(self.platform, url=url, page_type="home")
         handled, err = _open(self.platform, url)
@@ -450,6 +493,9 @@ class BasePlatformAdapter:
         handled, msg = _click_video_control(self.platform, "like")
         if "already liked" in msg.lower() or (handled and not any(w in msg.lower() for w in ("could not", "not completed", "error", "failed"))):
             self.manager.update_like("liked")
+            self.manager.state.last_action = f"like on {self.platform}"
+            self.manager.state.last_action_verified = True
+            self.manager.state.last_reversible_action = "like"
         return handled, msg
 
     def unlike_video(self) -> Tuple[bool, str]:
@@ -458,6 +504,9 @@ class BasePlatformAdapter:
         handled, msg = _click_video_control(self.platform, "unlike")
         if "not currently liked" in msg.lower() or (handled and not any(w in msg.lower() for w in ("could not", "not completed", "error", "failed"))):
             self.manager.update_like("unliked")
+            self.manager.state.last_action = f"unlike on {self.platform}"
+            self.manager.state.last_action_verified = True
+            self.manager.state.last_reversible_action = "unlike"
         return handled, msg
 
     def get_like_status(self) -> Tuple[bool, str]:
@@ -513,6 +562,198 @@ class BasePlatformAdapter:
             except Exception:
                 pass
         return True, f"Closed the video player on {self.platform.title()}."
+
+    def _run_dom_social(self, action: str, payload: Optional[dict] = None) -> Tuple[bool, dict]:
+        dom = _browser_dom()
+        if dom is None or not hasattr(dom, "social_action"):
+            return False, {"success": False, "state_verified": False, "message": "Browser automation helper is unavailable."}
+        res = dom.social_action(self.platform, action, payload or {})
+        ok = bool(res.get("success"))
+        verified = bool(res.get("state_verified"))
+        self.manager.state.last_action = f"{action} on {self.platform}"
+        self.manager.state.last_action_verified = verified
+        if not ok:
+            self.manager.state.last_error = res.get("message") or res.get("error") or ""
+        return ok, res
+
+    def go_back(self) -> Tuple[bool, str]:
+        dom = _browser_dom()
+        if dom is not None and hasattr(dom, "navigate_history"):
+            res = dom.navigate_history(self.platform, "back")
+            return bool(res.get("success")), res.get("message") or "Navigated back."
+        return False, "Could not navigate back."
+
+    def go_forward(self) -> Tuple[bool, str]:
+        dom = _browser_dom()
+        if dom is not None and hasattr(dom, "navigate_history"):
+            res = dom.navigate_history(self.platform, "forward")
+            return bool(res.get("success")), res.get("message") or "Navigated forward."
+        return False, "Could not navigate forward."
+
+    def scroll(self, direction: str = "down") -> Tuple[bool, str]:
+        act = "scroll_up" if direction == "up" else "scroll_down"
+        ok, res = self._run_dom_social(act)
+        return ok, res.get("message") or f"Scrolled {direction}."
+
+    def open_profile(self, creator: str = "") -> Tuple[bool, str]:
+        clean_creator = _clean(creator).lstrip("@")
+        if clean_creator:
+            if self.platform == "tiktok":
+                url = f"https://www.tiktok.com/@{clean_creator}"
+            elif self.platform == "instagram":
+                url = f"https://www.instagram.com/{clean_creator}/"
+            elif self.platform == "facebook":
+                url = f"https://www.facebook.com/{clean_creator}"
+            else:
+                url = self.config.get("home", "")
+            handled, err = _open(self.platform, url)
+            if not err:
+                self.manager.state.current_creator = clean_creator
+                self.manager.state.last_action = f"open_profile:{clean_creator}"
+                self.manager.state.last_action_verified = True
+            return handled, err or f"Opening {clean_creator}'s profile on {self.platform.title()}."
+        ok, res = self._run_dom_social("open_profile")
+        if ok and res.get("creator"):
+            self.manager.state.current_creator = res["creator"]
+        return ok, res.get("message") or "Could not open the creator profile."
+
+    def search_hashtags(self, tag: str) -> Tuple[bool, str]:
+        clean_tag = _clean(tag).lstrip("#").replace(" ", "")
+        if not clean_tag:
+            return True, f"Which hashtag would you like to search on {self.platform.title()}?"
+        if self.platform == "instagram":
+            url = f"https://www.instagram.com/explore/tags/{quote_plus(clean_tag)}/"
+        elif self.platform == "tiktok":
+            url = f"https://www.tiktok.com/tag/{quote_plus(clean_tag)}"
+        elif self.platform == "facebook":
+            url = f"https://www.facebook.com/hashtag/{quote_plus(clean_tag)}"
+        else:
+            return self.search(f"#{clean_tag}")
+        handled, err = _open(self.platform, url, query=f"#{clean_tag}")
+        return handled, err or f"Searching #{clean_tag} on {self.platform.title()}."
+
+    def read_video_info(self, mode: str = "caption") -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("read_video_info")
+        if not ok:
+            return False, res.get("message") or f"Could not read video details from {self.platform.title()}."
+        caption = (res.get("caption") or "").strip()
+        title = (res.get("title") or "").strip()
+        creator = (res.get("creator") or "").strip()
+        hashtags = res.get("hashtags") or []
+        self.manager.state.video_caption = caption
+        self.manager.state.video_title = title
+        self.manager.state.current_creator = creator
+        self.manager.state.video_hashtags = hashtags
+        if mode == "hashtags":
+            msg = f"Visible hashtags: {', '.join(hashtags)}." if hashtags else "No visible hashtags were found on this post."
+        elif mode == "about":
+            parts = []
+            if creator:
+                parts.append(f"Creator: {creator}")
+            if caption:
+                parts.append(f"Caption: {caption}")
+            elif title:
+                parts.append(f"Title: {title}")
+            msg = ". ".join(parts) + "." if parts else "I could not extract details about this video."
+        else:
+            msg = f"Caption: {caption}" if caption else (f"Title: {title}" if title else "No readable caption or description was found.")
+        self.manager.state.last_spoken_info = msg
+        return True, msg
+
+    def follow_creator(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("follow")
+        if ok and res.get("state_verified"):
+            self.manager.state.follow_state = "following"
+            self.manager.state.last_reversible_action = "follow"
+        return ok, res.get("message") or "Could not follow creator."
+
+    def unfollow_creator(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("unfollow")
+        if ok and res.get("state_verified"):
+            self.manager.state.follow_state = "not_following"
+            self.manager.state.last_reversible_action = "unfollow"
+        return ok, res.get("message") or "Could not unfollow creator."
+
+    def get_follow_status(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("follow_status")
+        return ok, res.get("message") or "Could not determine follow status."
+
+    def save_content(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("save")
+        if ok and res.get("state_verified"):
+            self.manager.state.save_state = "saved"
+            self.manager.state.last_reversible_action = "save"
+        return ok, res.get("message") or "Could not save content."
+
+    def unsave_content(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("unsave")
+        if ok and res.get("state_verified"):
+            self.manager.state.save_state = "unsaved"
+            self.manager.state.last_reversible_action = "unsave"
+        return ok, res.get("message") or "Could not remove saved content."
+
+    def copy_link(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("copy_link")
+        return ok, res.get("message") or "Could not copy link."
+
+    def check_repost_status(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("repost_status")
+        if ok:
+            self.manager.state.repost_state = "reposted" if res.get("reposted") else "not_reposted"
+        return ok, res.get("message") or "Could not check repost status."
+
+    def request_repost(self) -> Tuple[bool, str]:
+        global _pending_social_confirm
+        ok_st, res_st = self._run_dom_social("repost_status")
+        if res_st.get("unsupported"):
+            return True, res_st.get("message")
+        if res_st.get("reposted"):
+            self.manager.state.repost_state = "reposted"
+            return True, res_st.get("message") or "This content is already reposted."
+        _pending_social_confirm = {"action": "repost", "platform": self.platform}
+        return True, f"This will repost the current {self.platform.title()} content to your followers. Should I repost it?"
+
+    def confirm_repost(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("repost")
+        if ok and res.get("state_verified"):
+            self.manager.state.repost_state = "reposted"
+            self.manager.state.last_reversible_action = "repost"
+        return ok, res.get("message") or "Could not confirm repost."
+
+    def undo_repost(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("undo_repost")
+        if ok and res.get("state_verified"):
+            self.manager.state.repost_state = "not_reposted"
+            self.manager.state.last_reversible_action = ""
+        return ok, res.get("message") or "Could not undo repost."
+
+    def request_share(self, kind: str) -> Tuple[bool, str]:
+        global _pending_social_confirm
+        _pending_social_confirm = {"action": kind, "platform": self.platform}
+        label = {"share_to_feed": "share this to your feed", "share_to_story": "share this to your story", "send_to_someone": "send this video to someone"}.get(kind, "share this content")
+        return True, f"Would you like me to {label} on {self.platform.title()}?"
+
+    def confirm_share(self, kind: str) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social(kind)
+        return ok, res.get("message") or "Could not complete share action."
+
+    def read_comments(self) -> Tuple[bool, str]:
+        ok, res = self._run_dom_social("read_comments")
+        if ok:
+            self.manager.state.visible_comments = res.get("comments") or []
+            self.manager.state.last_spoken_info = res.get("message") or ""
+        return ok, res.get("message") or "Could not read comments."
+
+    def reply_to_comment(self, index: int = 1) -> Tuple[bool, str]:
+        global _comment_state, _comment_platform, _comment_draft, _comment_reply_index
+        ok, res = self._run_dom_social("reply_to_comment", {"index": index})
+        if not ok:
+            return False, res.get("message") or f"Could not select comment {index} to reply to."
+        _comment_platform = self.platform
+        _comment_draft = ""
+        _comment_reply_index = index
+        _comment_state = "awaiting_text"
+        return True, f"Selected comment {index} on {self.platform.title()}. What would you like to reply?"
 
 
 class FacebookAdapter(BasePlatformAdapter):
@@ -1039,13 +1280,23 @@ def _type_comment(text: str) -> Tuple[bool, str]:
             "Restore browser_dom.py and install Playwright."
         )
 
-    try:
-        combined = (
-            f"{_comment_draft} {text}".strip()
-            if _comment_draft
-            else text
-        )
+    combined = (
+        f"{_comment_draft} {text}".strip()
+        if _comment_draft
+        else text
+    )
 
+    if hasattr(dom, "social_action"):
+        res = dom.social_action(_comment_platform, "write_comment", {"text": combined})
+        if res.get("success"):
+            _comment_draft = combined
+            _comment_state = "draft_ready"
+            return True, (
+                f"Your comment is: {combined}. Should I post it? "
+                "Say 'yes' or 'send comment' to submit, or 'cancel comment' to discard."
+            )
+
+    try:
         response = dom.type_text(
             _comment_platform,
             "comment",
@@ -1056,9 +1307,8 @@ def _type_comment(text: str) -> Tuple[bool, str]:
         _comment_state = "draft_ready"
 
         return True, (
-            response
-            + " Say 'send comment' to submit, "
-            "or 'cancel comment' to discard it."
+            f"Your comment is: {combined}. Should I post it? "
+            "Say 'yes' or 'send comment' to submit, or 'cancel comment' to discard."
         )
 
     except Exception as error:
@@ -1070,7 +1320,7 @@ def _type_comment(text: str) -> Tuple[bool, str]:
 
 def _send_comment() -> Tuple[bool, str]:
 
-    global _comment_state, _comment_draft, _comment_platform
+    global _comment_state, _comment_draft, _comment_platform, _comment_reply_index
 
     if _comment_state != "draft_ready" or not _comment_draft:
         return True, (
@@ -1079,6 +1329,20 @@ def _send_comment() -> Tuple[bool, str]:
         )
 
     platform = _comment_platform
+    draft = _comment_draft
+    dom = _browser_dom()
+
+    if dom is not None and hasattr(dom, "social_action"):
+        res = dom.social_action(platform, "submit_comment", {"text": draft})
+        SOCIAL_STATE_MANAGER.state.last_action = f"comment on {platform}"
+        SOCIAL_STATE_MANAGER.state.last_action_verified = bool(res.get("state_verified"))
+        if res.get("success"):
+            _comment_state = "idle"
+            _comment_draft = ""
+            _comment_platform = ""
+            _comment_reply_index = None
+            return True, res.get("message") or f"Posted your comment: '{draft}'."
+        return True, (res.get("message") or "The comment may not have been submitted.") + " The draft remains available."
 
     handled, response = _click_video_control(
         platform,
@@ -1098,6 +1362,7 @@ def _send_comment() -> Tuple[bool, str]:
     _comment_state = "idle"
     _comment_draft = ""
     _comment_platform = ""
+    _comment_reply_index = None
 
     return True, (
         response
@@ -1226,6 +1491,11 @@ def _select_recipient_in_inbox(
     if dom is None:
         return False
 
+    if hasattr(dom, "social_action"):
+        res = dom.social_action(_canonical(platform), "inbox_open_chat", {"recipient": recipient})
+        if res.get("success"):
+            return True
+
     try:
         dom.select_recipient(
             _canonical(platform),
@@ -1334,18 +1604,25 @@ def _begin_message_flow(
 
     dom = _browser_dom()
 
-    try:
-        recent = (
-            dom.recent_recipients(platform, 3)
-            if dom is not None
-            else []
-        )
-    except Exception as error:
-        print(
-            "Recent recipient list error:",
-            repr(error),
-        )
-        recent = []
+    recent = []
+    if dom is not None and hasattr(dom, "social_action"):
+        res = dom.social_action(platform, "inbox_list_chats", {})
+        if res.get("success") and res.get("chats"):
+            recent = res.get("chats")[:3]
+
+    if not recent:
+        try:
+            recent = (
+                dom.recent_recipients(platform, 3)
+                if dom is not None
+                else []
+            )
+        except Exception as error:
+            print(
+                "Recent recipient list error:",
+                repr(error),
+            )
+            recent = []
 
     if recent:
         spoken = "; ".join(
@@ -1448,9 +1725,24 @@ def _send_draft() -> Tuple[bool, str]:
             "Nothing was sent."
         )
 
+    combined = " ".join(p for p in _message_draft_parts if p).strip()
+    recipient = _message_recipient
+
+    if hasattr(dom, "social_action"):
+        res = dom.social_action(_message_platform, "inbox_send_message", {"text": combined})
+        SOCIAL_STATE_MANAGER.state.last_action = f"send_message on {_message_platform}"
+        SOCIAL_STATE_MANAGER.state.last_action_verified = bool(res.get("state_verified"))
+        if res.get("success"):
+            _message_state = "idle"
+            _message_draft_parts = []
+            _message_recipient = ""
+            _message_recipient_confirmed = False
+            _message_platform = ""
+            return True, (res.get("message") or f"Message sent to {recipient}: '{combined}'.")
+        return True, (res.get("message") or "Failed to send message.") + " Draft was preserved."
+
     try:
         response = dom.send_message(_message_platform)
-        recipient = _message_recipient
 
         _message_state = "idle"
         _message_draft_parts = []
@@ -1538,6 +1830,166 @@ def _extract_search_query_on_platform(text: str):
     return None, None
 
 
+def _find_video_files(query: str = "") -> list:
+    """Scan Videos, Downloads, and Desktop folders for matching local video files."""
+    import os
+    from pathlib import Path
+
+    video_exts = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
+    home = Path.home()
+    roots = [home / "Videos", home / "Downloads", home / "Desktop"]
+    found = []
+    q_low = (query or "").strip().lower()
+    for r in roots:
+        if not r.is_dir():
+            continue
+        try:
+            for item in r.iterdir():
+                if item.is_file() and item.suffix.lower() in video_exts:
+                    if not q_low or q_low in item.name.lower():
+                        found.append({"name": item.name, "path": str(item), "mtime": item.stat().st_mtime})
+        except Exception:
+            continue
+    found.sort(key=lambda x: x["mtime"], reverse=True)
+    return found[:10]
+
+
+def _start_upload_flow(platform: str, filename: str = "") -> Tuple[bool, str]:
+    """Begin the guided video upload and publishing workflow."""
+    global _upload_state, _upload_data
+    platform = _canonical(platform)
+    if platform not in {"facebook", "instagram", "tiktok"}:
+        return True, "Which platform would you like to upload to: Facebook, Instagram, or TikTok?"
+
+    upload_urls = {
+        "tiktok": "https://www.tiktok.com/tiktokstudio/upload",
+        "instagram": "https://www.instagram.com/",
+        "facebook": "https://www.facebook.com/reels/create",
+    }
+    _open(platform, upload_urls[platform])
+    _upload_data = {
+        "platform": platform,
+        "file_path": "",
+        "file_name": "",
+        "candidates": [],
+        "caption": "",
+        "hashtags": "",
+        "privacy": "public",
+    }
+
+    matches = _find_video_files(filename)
+    if len(matches) == 1:
+        _upload_data["file_path"] = matches[0]["path"]
+        _upload_data["file_name"] = matches[0]["name"]
+        _upload_state = "awaiting_caption"
+        return True, (
+            f"Opened {platform.title()} upload and selected '{matches[0]['name']}'. "
+            "Please select or drop this file in the browser upload picker if prompted, and tell me what caption you would like to add."
+        )
+    if len(matches) > 1:
+        _upload_data["candidates"] = matches[:5]
+        _upload_state = "awaiting_file_choice"
+        listing = "; ".join(f"{i}: {m['name']}" for i, m in enumerate(matches[:5], 1))
+        return True, (
+            f"Opened {platform.title()} upload. I found multiple video files: {listing}. "
+            "Which number or filename would you like to upload, or say 'cancel uploading'?"
+        )
+    _upload_state = "awaiting_file"
+    return True, (
+        f"Opened {platform.title()} upload. I could not find a matching video file automatically in Videos, Downloads, or Desktop. "
+        "Tell me the video filename, or select it in the browser and say 'add a caption'."
+    )
+
+
+def _handle_upload_turn(text: str, raw_command: str) -> Tuple[bool, str]:
+    """Handle multi-turn video upload, caption, hashtag, privacy, preview, and publish confirmation."""
+    global _upload_state, _upload_data
+
+    if text in {"cancel", "cancel uploading", "cancel the post", "cancel post", "cancel upload", "don't post", "dont post", "don't post it", "stop"}:
+        _upload_state = "idle"
+        _upload_data = {"platform": "", "file_path": "", "file_name": "", "candidates": [], "caption": "", "hashtags": "", "privacy": "public"}
+        return True, "Video upload and posting cancelled. Nothing was published."
+
+    plat = _upload_data.get("platform") or "tiktok"
+    adapter = get_adapter(plat)
+
+    if _upload_state == "awaiting_file_choice":
+        m_num = re.search(r"\b([1-5])\b", text)
+        chosen = None
+        cands = _upload_data.get("candidates", [])
+        if m_num:
+            idx = int(m_num.group(1))
+            if 1 <= idx <= len(cands):
+                chosen = cands[idx - 1]
+        else:
+            for c in cands:
+                if text in c["name"].lower():
+                    chosen = c
+                    break
+        if not chosen:
+            return True, "Please say the number (1 to 5) or filename of the video you want to upload, or say 'cancel uploading'."
+        _upload_data["file_path"] = chosen["path"]
+        _upload_data["file_name"] = chosen["name"]
+        _upload_state = "awaiting_caption"
+        return True, f"Selected '{chosen['name']}'. What caption would you like for your {plat.title()} post?"
+
+    if _upload_state == "awaiting_file":
+        if "caption" in text:
+            _upload_state = "awaiting_caption"
+            return True, f"Okay. What caption would you like for your {plat.title()} post?"
+        matches = _find_video_files(raw_command.strip())
+        if not matches:
+            return True, f"I couldn't find '{raw_command.strip()}' in Videos, Downloads, or Desktop. Try another filename or select the file in Chrome and say 'add a caption'."
+        _upload_data["file_path"] = matches[0]["path"]
+        _upload_data["file_name"] = matches[0]["name"]
+        _upload_state = "awaiting_caption"
+        return True, f"Found '{matches[0]['name']}'. What caption would you like to add?"
+
+    if _upload_state == "awaiting_caption":
+        cap = re.sub(r"^(?:add\s+a?\s*caption|change\s+(?:the\s+)?caption|caption\s+is)\s*[:,-]?\s*", "", raw_command, flags=re.I).strip()
+        if not cap:
+            return True, "Please say the caption text you want to use."
+        _upload_data["caption"] = cap
+        full_cap = f"{cap} {_upload_data['hashtags']}".strip()
+        adapter._run_dom_social("upload_set_caption", {"caption": full_cap})
+        _upload_state = "awaiting_hashtags"
+        return True, f"Caption set to: '{cap}'. Would you like to add hashtags, or say 'preview my post'?"
+
+    if _upload_state == "awaiting_hashtags":
+        if any(p in text for p in ("no", "skip", "none", "preview")):
+            _upload_state = "review"
+        else:
+            tags = re.sub(r"^(?:add\s+(?:these\s+)?hashtags?)\s*[:,-]?\s*", "", raw_command, flags=re.I).strip()
+            formatted = " ".join(w if w.startswith("#") else f"#{w}" for w in tags.split() if w)
+            _upload_data["hashtags"] = formatted
+            full_cap = f"{_upload_data['caption']} {formatted}".strip()
+            adapter._run_dom_social("upload_set_caption", {"caption": full_cap})
+            _upload_state = "review"
+        return True, (
+            f"Post preview on {plat.title()}: File '{_upload_data['file_name'] or 'selected video'}', "
+            f"Caption '{_upload_data['caption']}', Hashtags '{_upload_data['hashtags'] or 'none'}', "
+            f"Privacy '{_upload_data['privacy']}'. Say 'publish this video' to publish, or 'cancel the post' to discard."
+        )
+
+    if _upload_state == "review":
+        if any(p in text for p in ("publish", "yes", "post it", "confirm", "upload now", "share it")):
+            _, st_res = adapter._run_dom_social("upload_check_status")
+            if st_res.get("uploading"):
+                return True, "The video upload is still in progress. Wait a moment and say 'publish this video' again."
+            ok_pub, pub_res = adapter._run_dom_social("upload_publish")
+            _upload_state = "idle"
+            return ok_pub, pub_res.get("message") or ("Published and verified." if ok_pub else "I couldn't confirm the post was published.")
+        if "caption" in text:
+            _upload_state = "awaiting_caption"
+            return True, "What should the new caption be?"
+        if "hashtag" in text:
+            _upload_state = "awaiting_hashtags"
+            return True, "What hashtags would you like to set?"
+        return True, "Say 'publish this video' to confirm publishing, 'change the caption', or 'cancel the post'."
+
+    return False, ""
+
+
 def handle_social_media_command(
     command: str,
     current_site: str = "",
@@ -1551,6 +2003,8 @@ def handle_social_media_command(
     global _message_draft_parts
     global _comment_state
     global _comment_draft
+    global _pending_social_confirm
+    global _upload_state
 
     raw_command = re.sub(
         r"\s+",
@@ -1569,6 +2023,70 @@ def handle_social_media_command(
             SOCIAL_STATE_MANAGER.set_active_platform(_canonical(current_site))
         active_platform = _canonical(current_site)
 
+    # Helper to resolve active platform from command, state, or live Chrome tab
+    def _resolve_plat() -> str:
+        p = _find_platform(text) or active_platform
+        if p:
+            return p
+        try:
+            from backend import extension_bridge
+            if extension_bridge.BRIDGE.is_connected():
+                u = (extension_bridge.BRIDGE.get_current_url() or "").lower()
+                for cand, hosts in {
+                    "facebook": ("facebook.com",),
+                    "instagram": ("instagram.com",),
+                    "tiktok": ("tiktok.com",),
+                    "youtube": ("youtube.com", "youtu.be"),
+                }.items():
+                    if any(h in u for h in hosts):
+                        SOCIAL_STATE_MANAGER.set_active_platform(cand)
+                        return cand
+        except Exception:
+            pass
+        return ""
+
+    # ---------------------------------------------------------
+    # PENDING CONFIRMATION & GLOBAL CANCELLATION
+    # ---------------------------------------------------------
+    if _pending_social_confirm is not None:
+        if text in {"yes", "yeah", "yep", "sure", "confirm", "do it", "go ahead", "ok", "okay", "repost it", "share it", "post it"}:
+            conf = _pending_social_confirm
+            _pending_social_confirm = None
+            adapter = get_adapter(conf["platform"])
+            if conf["action"] == "repost":
+                return adapter.confirm_repost()
+            return adapter.confirm_share(conf["action"])
+        if text in {"no", "nope", "cancel", "cancel it", "don't post", "dont post", "don't post it", "i changed my mind", "stop", "never mind"}:
+            _pending_social_confirm = None
+            return True, "Cancelled. Nothing was reposted or shared."
+
+    if text in {"cancel", "cancel it", "i changed my mind", "don't post it", "dont post it", "stop what you're doing", "stop what you are doing"}:
+        did_cancel = False
+        if _comment_state != "idle":
+            _cancel_comment()
+            did_cancel = True
+        if _message_state != "idle":
+            _cancel_message_flow()
+            did_cancel = True
+        if _upload_state != "idle":
+            _upload_state = "idle"
+            did_cancel = True
+        if _pending_social_confirm is not None:
+            _pending_social_confirm = None
+            did_cancel = True
+        if _scroll_active:
+            _stop_auto_scroll()
+            did_cancel = True
+        if did_cancel:
+            return True, "Cancelled the pending social media action."
+        return True, "There is no pending social media action to cancel."
+
+    # ---------------------------------------------------------
+    # ACTIVE UPLOAD WORKFLOW TURN
+    # ---------------------------------------------------------
+    if _upload_state != "idle":
+        return _handle_upload_turn(text, raw_command)
+
     # ---------------------------------------------------------
     # COMMENT WORKFLOW
     # ---------------------------------------------------------
@@ -1576,6 +2094,7 @@ def handle_social_media_command(
     if text in {
         "cancel comment",
         "cancel the comment",
+        "cancel my comment",
         "discard comment",
         "cancel commenting",
     }:
@@ -1590,7 +2109,7 @@ def handle_social_media_command(
         "submit comment",
         "send the comment",
         "post the comment",
-    }:
+    } or (_comment_state == "draft_ready" and text in {"yes", "yeah", "yep", "sure", "post it", "confirm"}):
         return _send_comment()
 
     if text in {
@@ -1610,7 +2129,9 @@ def handle_social_media_command(
             "pause", "pause video", "stop video",
             "mute", "mute video", "unmute", "unmute video",
             "next", "next video", "previous", "previous video",
-            "like", "like video", "unlike", "unlike video"
+            "like", "like video", "unlike", "unlike video",
+            "read comments", "read the comments", "what are people saying",
+            "read the caption", "read the hashtags",
         }
         command_intent = (
             text in video_control_phrases
@@ -1649,8 +2170,24 @@ def handle_social_media_command(
             _comment_draft = ""
 
     # ---------------------------------------------------------
-    # MESSAGE WORKFLOW
+    # MESSAGE WORKFLOW (ESCAPE HATCH FOR NON-MESSAGE COMMANDS)
     # ---------------------------------------------------------
+    if _message_state in {"awaiting_recipient_choice", "awaiting_recipient", "awaiting_recipient_confirmation"}:
+        is_escape_cmd = (
+            text in {
+                "did that work", "was it successful", "did that work", "what did you just do",
+                "what did you do", "last action", "scroll down", "scroll up", "go back", "go forward",
+                "mute", "unmute", "play", "pause", "resume", "stop", "next", "previous",
+                "like", "unlike", "repost", "undo repost", "read the caption", "read the hashtags",
+                "read the comments", "read my latest messages",
+            }
+            or bool(re.match(r"^(?:open|show|go to|switch to|launch|visit|mute|unmute|play|pause|next|previous|like|unlike|repost|scroll|read\s+the)\b", text))
+        )
+        if is_escape_cmd and not any(w in text for w in ("message", "messages", "inbox", "dm", "recipient")):
+            _message_state = "idle"
+            _message_draft_parts = []
+            _message_recipient = ""
+            _message_recipient_confirmed = False
 
     if text in {
         "cancel message",
@@ -2128,7 +2665,7 @@ def handle_social_media_command(
         if (
             matched_plat
             and matched_plat in PLATFORMS
-            and not any(w in text for w in ("video", "reel", "short", "comment", "message", "inbox", "dm", "post", "sound"))
+            and not any(w in text for w in ("video", "reel", "short", "for you", "foryou", "comment", "message", "inbox", "dm", "post", "sound"))
         ):
             adapter = get_adapter(matched_plat)
             return adapter.open_home()
@@ -2189,6 +2726,309 @@ def handle_social_media_command(
             q = re.sub(r"^(?:for|about)\s+", "", q).strip()
             adapter = get_adapter(p)
             return adapter.search(q)
+
+    # ---------------------------------------------------------
+    # UPLOAD & POSTING ENTRY POINTS
+    # ---------------------------------------------------------
+    m_up_plat = re.search(
+        r"\b(?:upload|post)\s+(?:a\s+video|this(?:\s+video)?)\s+(?:on|to|in)\s+(facebook|instagram|tiktok)\b",
+        text,
+    )
+    if m_up_plat or text in {"upload a video", "upload video", "post a video", "post this video"}:
+        target_p = m_up_plat.group(1) if m_up_plat else _resolve_plat()
+        return _start_upload_flow(target_p)
+
+    # ---------------------------------------------------------
+    # CONTEXTUAL COMMANDS (UNDO, REPEAT, STATUS, READ AGAIN)
+    # ---------------------------------------------------------
+    if text in {"what did you just do", "what did you do", "last action"}:
+        st = SOCIAL_STATE_MANAGER.state
+        if not st.last_action:
+            return True, "I haven't performed a social media action in this session yet."
+        v_txt = "verified" if st.last_action_verified else "unverified"
+        return True, f"My last action was {st.last_action} ({v_txt})."
+
+    if text in {"did it work", "was it successful", "did that work"}:
+        st = SOCIAL_STATE_MANAGER.state
+        if not st.last_action:
+            return True, "No recent social media action has been executed."
+        if st.last_action_verified:
+            return True, f"Yes, {st.last_action} was verified on the page."
+        return True, f"I could not verify that {st.last_action} succeeded."
+
+    if text in {"read that again", "say that again", "repeat that"}:
+        info = SOCIAL_STATE_MANAGER.state.last_spoken_info
+        return True, info or "There is no recent caption or comment to read again."
+
+    if text in {"undo that", "undo that if possible", "undo last action", "undo"}:
+        plat = _resolve_plat()
+        rev = SOCIAL_STATE_MANAGER.state.last_reversible_action
+        if not plat or not rev:
+            return True, "There is no verified reversible social media action to undo."
+        adapter = get_adapter(plat)
+        if rev == "like":
+            return adapter.unlike_video()
+        if rev == "unlike":
+            return adapter.like_video()
+        if rev == "follow":
+            return adapter.unfollow_creator()
+        if rev == "unfollow":
+            return adapter.follow_creator()
+        if rev == "save":
+            return adapter.unsave_content()
+        if rev == "unsave":
+            return adapter.save_content()
+        if rev == "repost":
+            return adapter.undo_repost()
+        return True, f"Cannot automatically undo '{rev}'."
+
+    if text in {"do the same on the next one", "same on the next one", "do the same on next video"}:
+        plat = _resolve_plat()
+        rev = SOCIAL_STATE_MANAGER.state.last_reversible_action
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        if not rev:
+            return True, "There is no previous action to repeat on the next video."
+        adapter = get_adapter(plat)
+        ok_nav, msg_nav = adapter.next_video()
+        if not ok_nav:
+            return False, msg_nav
+        time.sleep(0.6)
+        if rev == "like":
+            ok_act, msg_act = adapter.like_video()
+        elif rev == "save":
+            ok_act, msg_act = adapter.save_content()
+        elif rev == "follow":
+            ok_act, msg_act = adapter.follow_creator()
+        elif rev == "repost":
+            ok_act, msg_act = adapter.request_repost()
+        else:
+            return True, f"{msg_nav} Repeated action '{rev}' is not supported."
+        return ok_act, f"{msg_nav} {msg_act}"
+
+    # ---------------------------------------------------------
+    # PROFILE, NAVIGATION, SCROLLING & HASHTAG SEARCH
+    # ---------------------------------------------------------
+    if text in {"go back", "navigate back", "back"}:
+        plat = _resolve_plat()
+        if plat:
+            return get_adapter(plat).go_back()
+
+    if text in {"go forward", "navigate forward", "forward"}:
+        plat = _resolve_plat()
+        if plat:
+            return get_adapter(plat).go_forward()
+
+    if text in {"scroll down", "scroll down the page", "page down"}:
+        plat = _resolve_plat()
+        if plat:
+            return get_adapter(plat).scroll("down")
+
+    if text in {"scroll up", "scroll up the page", "page up"}:
+        plat = _resolve_plat()
+        if plat:
+            return get_adapter(plat).scroll("up")
+
+    if text in {
+        "find this creator", "open their profile", "open the account",
+        "open creator profile", "open profile", "show me more from them",
+        "go to their profile", "view profile",
+    }:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).open_profile()
+
+    if text in {"go to my instagram feed", "instagram feed", "go home", "return to feed", "back to home"}:
+        plat = _resolve_plat()
+        if plat:
+            return get_adapter(plat).open_home()
+
+    m_hashtag = re.search(r"^(?:search|find)\s+(?:hashtags?\s+)?#([a-z0-9_]+)", text) or re.search(r"^(?:search|find)\s+hashtag\s+([a-z0-9_]+)", text)
+    if m_hashtag:
+        plat = _resolve_plat()
+        if plat:
+            return get_adapter(plat).search_hashtags(m_hashtag.group(1))
+
+    # ---------------------------------------------------------
+    # REPOST & SHARE (STRICTLY SEPARATED + CONFIRMATION)
+    # ---------------------------------------------------------
+    if text in {"has this already been reposted", "is this reposted", "check repost status", "did i repost this", "check whether i reposted this"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).check_repost_status()
+
+    if text in {"undo my repost", "remove my repost", "undo repost", "unrepost"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).undo_repost()
+
+    if re.search(r"\b(?:repost\s+(?:the\s+)?next\s+(?:one|video|post|reel))\b", text):
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        adapter = get_adapter(plat)
+        ok_nav, msg_nav = adapter.next_video()
+        if not ok_nav:
+            return False, msg_nav
+        time.sleep(0.5)
+        ok_rep, msg_rep = adapter.request_repost()
+        return ok_rep, f"{msg_nav} {msg_rep}"
+
+    if text in {"repost this", "repost this video", "repost this post", "repost this one", "repost"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).request_repost()
+
+    if text in {"share this to my feed", "share to feed", "share to my feed", "share this with my followers"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).request_share("share_to_feed")
+
+    if text in {"share this to my story", "share to story", "put this on my story", "share to my story"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).request_share("share_to_story")
+
+    if text in {"send this video to someone", "send this to someone", "share with a friend"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).request_share("send_to_someone")
+
+    if text in {"copy the link", "copy link", "copy video link", "copy post link"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).copy_link()
+
+    if text in {"share this video", "share this post", "share this", "share"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).confirm_share("share_menu")
+
+    # ---------------------------------------------------------
+    # FOLLOW / UNFOLLOW & SAVE / UNSAVE
+    # ---------------------------------------------------------
+    if text in {"follow this creator", "follow them", "let's follow this person", "lets follow this person", "follow this account", "follow"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).follow_creator()
+
+    if text in {"unfollow this account", "unfollow this creator", "unfollow them", "unfollow"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).unfollow_creator()
+
+    if text in {"am i following them", "check follow status", "is followed"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).get_follow_status()
+
+    if text in {"save this video", "save this one too", "save this post", "save this", "bookmark this"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).save_content()
+
+    if (
+        text in {"remove this from saved videos", "remove this video from saved items", "unsave this", "remove from saved", "unbookmark this"}
+        or re.search(r"\bremove\s+(?:this(?:\s+video|\s+post)?|it)\s+from\s+saved(?:\s+(?:videos|items|posts))?\b", text)
+    ):
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).unsave_content()
+
+    # ---------------------------------------------------------
+    # CAPTIONS, DESCRIPTIONS, HASHTAGS & COMMENTS
+    # ---------------------------------------------------------
+    if text in {"read the caption", "what is the caption", "read caption", "read what they wrote"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).read_video_info("caption")
+
+    if text in {"read the description", "read description", "tell me what this video is about", "what is this video about"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).read_video_info("about")
+
+    if text in {"read the hashtags", "read hashtags", "what are the hashtags"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).read_video_info("hashtags")
+
+    if text in {"read the comments", "read comments", "what are people saying"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        return get_adapter(plat).read_comments()
+
+    m_reply_idx = re.search(r"\breply\s+to\s+(?:the\s+)?(first|second|third|1st|2nd|3rd|\d+)\s+comment\b", text)
+    if m_reply_idx or text in {"reply to that comment", "reply to this comment"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        idx_map = {"first": 1, "1st": 1, "1": 1, "second": 2, "2nd": 2, "2": 2, "third": 3, "3rd": 3, "3": 3}
+        idx = idx_map.get(m_reply_idx.group(1), 1) if m_reply_idx else 1
+        return get_adapter(plat).reply_to_comment(idx)
+
+    m_inline_comment = re.match(
+        r"^(?:comment|write a comment saying|tell them)\s*[:,]?\s+(.+)$",
+        raw_command.strip(),
+        flags=re.I,
+    )
+    if m_inline_comment and not any(text.startswith(p) for p in ("comment on", "comment box", "comment section")):
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        c_text = m_inline_comment.group(1).strip()
+        _comment_platform = plat
+        _comment_draft = ""
+        return _type_comment(c_text)
+
+    if text in {"write something nice"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        _comment_platform = plat
+        _comment_draft = ""
+        return _type_comment("Great content, keep it up!")
+
+    # ---------------------------------------------------------
+    # DIRECT MESSAGING ENHANCEMENTS (READ LATEST & INLINE TELL)
+    # ---------------------------------------------------------
+    if text in {"read my latest messages", "read latest messages", "read messages", "read the messages"}:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        ok, res = get_adapter(plat)._run_dom_social("inbox_read_messages")
+        return ok, res.get("message") or "Could not read messages in this conversation."
+
+    m_tell = re.match(r"^tell\s+([a-z0-9_.\s]{2,35}?)\s+(?:that\s+)?(i\s+.+|we\s+.+|please\s+.+|let.+|thank.+|sorry.+|hello.+|hi\b.+)$", raw_command.strip(), flags=re.I)
+    if m_tell:
+        plat = _resolve_plat()
+        if not plat:
+            return True, AMBIGUITY_PROMPT
+        rec_name = m_tell.group(1).strip()
+        msg_body = m_tell.group(2).strip()
+        ok_b, msg_b = _begin_message_flow(plat, rec_name)
+        if _message_state == "awaiting_recipient_confirmation":
+            _message_draft_parts = [msg_body]
+            return True, f"{msg_b} I also noted your draft: '{msg_body}'."
+        return ok_b, msg_b
 
     # 3. Contextual search on currently active platform:
     # When Facebook is active: "search Balen Shah", "find Balen Shah", "look up Balen Shah"
@@ -2273,16 +3113,17 @@ def handle_social_media_command(
         text in {
             "first video", "the first video", "open first video", "play first video",
             "play the first video", "open the first video", "open the video",
-            "open video", "watch video",
+            "open video", "watch video", "show me videos",
             "open the first reels", "open first reels", "play the first reels", "play first reels",
             "open the first reel", "play the first reel", "first reel",
             "open reels", "watch reels", "show reels", "start reels", "reels",
+            "show me facebook reels", "show me instagram reels", "show me tiktok for you",
             "facebook reels", "instagram reels", "reels on facebook", "reels on instagram",
             "youtube shorts", "open shorts", "watch shorts", "show shorts", "shorts",
             "tiktok for you", "tiktok for you page", "tiktok foryou", "open tiktok video",
             "भिडियो खोल्नुहोस्", "रिल्स खोल्नुहोस्", "सर्ट्स खोल्नुहोस्",
         }
-        or re.search(r"\b(?:open|show|watch)\s+(?:the\s+)?(?:first\s+)?(?:facebook|instagram|youtube|tiktok)?\s*(?:videos?|reels?|shorts?)(?:\s+video)?\b", text)
+        or re.search(r"\b(?:open|show(?:\s+me)?|watch)\s+(?:the\s+)?(?:first\s+)?(?:facebook|instagram|youtube|tiktok)?\s*(?:videos?|reels?|shorts?|for\s+you)(?:\s+video)?\b", text)
         or re.search(r"\bplay\s+(?:the\s+)?(?:first)\s+(?:videos?|reels?|shorts?)\b", text)
         or re.search(r"\b(?:reels?|shorts?)\s+(?:on|in)\s+(?:facebook|instagram|youtube|tiktok)\b", text)
         or re.search(r"\b(?:videos?)\s+(?:on|in)\s+(?:facebook|instagram|youtube|tiktok)\b", text)
@@ -2385,11 +3226,12 @@ def handle_social_media_command(
         text in {
             "next video", "next reel", "next shorts", "next short", "skip video",
             "next", "play next video", "show next video", "go to next video", "go to next reel",
-            "swipe up", "next tiktok",
+            "swipe up", "next tiktok", "skip", "skip this one", "another video",
+            "show me the next one", "this is boring next", "next one",
             "अर्को भिडियो देखाउनुहोस्", "अर्को भिडियो चलाउ", "अर्को रिल देखाउ",
         }
-        or re.search(r"\b(next|skip)\s+(?:video|reel|shorts?|tiktok)\b", text)
-        or re.search(r"\bgo\s+to\s+(?:the\s+)?next\s+(?:video|reel|short)\b", text)
+        or re.search(r"\b(next|skip)\s+(?:video|reel|shorts?|tiktok|one)\b", text)
+        or re.search(r"\bgo\s+to\s+(?:the\s+)?next\s+(?:video|reel|short|one)\b", text)
     ):
         is_video_cmd = True
         action_type = "next_video"
@@ -2399,14 +3241,15 @@ def handle_social_media_command(
         text in {
             "previous video", "previous reel", "previous short", "previous shorts",
             "go back video", "previous", "play previous video", "watch previous video",
+            "show me the previous video", "previous one",
             "go to last video", "go back to previous reel", "go back to previous video",
             "go to previous reel", "go to previous video",
             "swipe down", "previous tiktok",
             "अघिल्लो भिडियो देखाउनुहोस्", "अघिल्लो भिडियो चलाउ",
         }
-        or re.search(r"\b(previous|prev|back|last)\s+(?:video|reel|shorts?|tiktok)\b", text)
-        or re.search(r"\bgo\s+back\s+to\s+(?:the\s+)?previous\s+(?:video|reel|short)\b", text)
-        or re.search(r"\bgo\s+to\s+(?:the\s+)?previous\s+(?:video|reel|short)\b", text)
+        or re.search(r"\b(previous|prev|back|last)\s+(?:video|reel|shorts?|tiktok|one)\b", text)
+        or re.search(r"\bgo\s+back\s+to\s+(?:the\s+)?previous\s+(?:video|reel|short|one)\b", text)
+        or re.search(r"\bgo\s+to\s+(?:the\s+)?previous\s+(?:video|reel|short|one)\b", text)
     ):
         is_video_cmd = True
         action_type = "previous_video"
@@ -2416,10 +3259,11 @@ def handle_social_media_command(
         text in {
             "like this video", "like video", "like the video", "hit like", "thumbs up",
             "like this post", "like post", "like the post", "like this reel", "like reel",
+            "like this one", "give it a like", "i like this one", "double tap this", "like",
             "double tap", "heart video", "heart this video", "heart this reel",
             "भिडियो लाइक गर्नुहोस्", "लाइक गर", "यो भिडियो लाइक गरिदेउ", "हार्ट देऊ",
         }
-        or re.search(r"\b(?:like(?: this| the)?\s+(?:video|reel|short|post)|like this|like the post|like post|thumbs up|heart video|double tap)\b", text)
+        or re.search(r"\b(?:like(?: this| the)?\s+(?:video|reel|short|post|one)|like this|like the post|like post|thumbs up|heart video|double tap(?:\s+this)?)\b", text)
     ):
         is_video_cmd = True
         action_type = "like"
@@ -2429,9 +3273,10 @@ def handle_social_media_command(
         text in {
             "unlike video", "unlike the video", "unlike this video", "remove like",
             "take back like", "remove thumbs up", "unlike post", "unlike reel",
+            "unlike this", "unlike",
             "dislike video", "dislike the video",
         }
-        or re.search(r"\b(?:unlike(?: this| the)?\s+(?:video|reel|short|post)|unlike this|unlike post|remove like|take back like|remove thumbs up)\b", text)
+        or re.search(r"\b(?:unlike(?: this| the)?\s+(?:video|reel|short|post|one)|unlike this|unlike post|remove like|take back like|remove thumbs up)\b", text)
     ):
         is_video_cmd = True
         action_type = "unlike"
@@ -2439,7 +3284,8 @@ def handle_social_media_command(
     # Category G: Check Like Status
     elif text in {
         "check like status", "is this video liked", "did i like this video",
-        "like status", "is this liked", "is video liked", "check like",
+        "check if i liked this", "did i like this",
+        "like status", "is this liked", "is this already liked", "is video liked", "check like",
     }:
         is_video_cmd = True
         action_type = "like_status"

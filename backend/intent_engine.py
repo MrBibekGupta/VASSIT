@@ -541,6 +541,28 @@ class IntentEngine:
             return {"intent": "open_social", "module": "social", "platform": "youtube", "confidence": 1.0}
 
         # ------------------------------------------------------------------
+        # 3c-bis. Active Social Media Multi-Turn Workflow (Comment / DM / Upload / Confirm)
+        # ------------------------------------------------------------------
+        try:
+            from .browser_modules.social_media import social_media as _sm_mod
+            has_active_social_flow = (
+                getattr(_sm_mod, "_comment_state", "idle") != "idle"
+                or getattr(_sm_mod, "_message_state", "idle") != "idle"
+                or getattr(_sm_mod, "_upload_state", "idle") != "idle"
+                or getattr(_sm_mod, "_pending_social_confirm", None) is not None
+            )
+            if has_active_social_flow and not any(w in command for w in ("whatsapp", "word", "excel", "gmail")):
+                return {
+                    "intent": "social_video_control",
+                    "module": "social",
+                    "platform": self.context.active_platform,
+                    "command": raw_command,
+                    "confidence": 0.99,
+                }
+        except Exception:
+            pass
+
+        # ------------------------------------------------------------------
         # 3d. Universal Video Voice Controls across all social media platforms
         # ------------------------------------------------------------------
         VIDEO_PATTERNS = {
@@ -564,10 +586,11 @@ class IntentEngine:
             "skip video", "swipe up", "swipe down", "next tiktok", "previous tiktok",
             "like video", "like this video", "like the video", "unlike video", "unlike the video", "remove like",
             "check like status", "is this video liked", "did i like this video", "like status", "is this liked",
+            "check if i liked this", "did i like this",
             "read video title", "what is the video title", "video title", "tell me the video title",
             "open video", "play video", "watch video", "open reels", "watch reels", "show reels", "start reels",
             "open shorts", "watch shorts", "show shorts", "tiktok for you", "tiktok for you page",
-            "open comments", "show comments", "view comments", "comment box", "close video", "close player",
+            "open comments", "open the comments", "show comments", "view comments", "comment box", "close video", "close player",
             "भिडियो चलाउनुहोस्", "भिडियो रोक्नुहोस्", "अर्को भिडियो देखाउनुहोस्", "अघिल्लो भिडियो चलाउ",
             "भिडियो लाइक गर्नुहोस्", "लाइक गर", "आवाज बन्द गर्नुहोस्", "आवाज खोल्नुहोस्", "म्यूट गर", "अनम्यूट गर",
             "रिल्स खोल्नुहोस्", "सर्ट्स खोल्नुहोस्", "भिडियो खोल्नुहोस्",
@@ -576,16 +599,16 @@ class IntentEngine:
             ("reading" not in command and "headline" not in command)
             and (
                 command in VIDEO_PATTERNS
-                or re.search(r"\b(next|previous|prev|skip)\s+(?:video|reel|shorts?|tiktok)\b", command)
-                or re.search(r"\bgo\s+(?:to|back\s+to)\s+(?:the\s+)?(?:next|previous|prev)\s+(?:video|reel|short)\b", command)
-                or re.search(r"\b(?:like|unlike)(?:\s+(?:this|the)?)?\s+(?:video|reel|short|post)\b", command)
+                or re.search(r"\b(next|previous|prev|skip)\s+(?:video|reel|shorts?|tiktok|one)\b", command)
+                or re.search(r"\bgo\s+(?:to|back\s+to)\s+(?:the\s+)?(?:next|previous|prev)\s+(?:video|reel|short|one)\b", command)
+                or re.search(r"\b(?:like|unlike)(?:\s+(?:this|the)?)?\s+(?:video|reel|short|post|one)\b", command)
                 or re.search(r"\b(?:mute|unmute)(?:\s+(?:the|this|current)?)?(?:\s+video|\s+audio)?\b", command)
                 or re.search(r"\b(?:turn\s+on|turn\s+off|enable|disable|silence)\s+(?:the\s+)?(?:sound|audio)(?:\s+(?:on|for)?\s*(?:the\s+)?video)?\b", command)
                 or re.search(r"\bturn\s+(?:the\s+)?(?:sound|audio)\s+(?:on|off)\b", command)
                 or re.search(r"\b(?:hear|listen\s+to)\s+(?:the\s+)?(?:video|audio|sound)\b", command)
                 or re.search(r"\b(?:sound|audio)\s+(?:on|off)\b", command)
                 or re.search(r"\b(?:play|pause|resume|freeze|stop)(?!\s+(?:the\s+|this\s+|current\s+)?(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b)(?:\s+(?:the|this|playing)?)?(?:\s+video)?\b", command)
-                or re.search(r"\b(?:open|watch|show)(?!\s+(?:the\s+|this\s+|current\s+)?(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b)\s+(?:the\s+)?(?:reels?|shorts?|video)\b", command)
+                or re.search(r"\b(?:open|watch|show)(?!\s+(?:the\s+|this\s+|current\s+)?(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b)\s+(?:the\s+)?(?:reels?|shorts?|video|videos)\b", command)
             )
         ):
             return {
@@ -594,6 +617,59 @@ class IntentEngine:
                 "platform": self.context.active_platform,
                 "command": raw_command,
                 "confidence": 0.98,
+            }
+
+        # ------------------------------------------------------------------
+        # 3e. Extended Social Media Automation (Facebook, Instagram, TikTok)
+        # ------------------------------------------------------------------
+        SOCIAL_EXTENDED_PHRASES = {
+            "like this", "give it a like", "i like this one", "double tap this", "double tap", "like this one",
+            "unlike this", "is this already liked", "like status",
+            "skip", "skip this one", "another video", "show me the next one", "this is boring next", "next one",
+            "show me the previous video", "previous one",
+            "increase the volume", "lower the volume",
+            "follow this creator", "follow them", "let's follow this person", "lets follow this person", "follow this account",
+            "unfollow this account", "unfollow this creator", "unfollow them",
+            "save this video", "save this one too", "save this post", "save this", "remove this from saved videos", "remove this video from saved items", "unsave this",
+            "share this video", "share this post", "copy the link", "copy link",
+            "repost this", "repost this video", "repost this post", "repost this one", "undo my repost", "remove my repost",
+            "undo repost", "has this already been reposted", "check whether i reposted this", "did i repost this",
+            "share this to my feed", "share this to my story",
+            "put this on my story", "share this with my followers", "send this video to someone",
+            "read the caption", "what is the caption", "read what they wrote", "read the description",
+            "tell me what this video is about", "read the hashtags", "read the comments", "what are people saying",
+            "reply to that comment", "cancel my comment", "write something nice",
+            "find this creator", "open their profile", "open the account", "show me more from them",
+            "go to my instagram feed", "open facebook reels", "open tiktok for you", "scroll down", "scroll up",
+            "stop scrolling", "go back", "go forward",
+            "open my messages", "open my instagram inbox", "read my latest messages", "cancel that message",
+            "reply to this message", "show me videos",
+            "upload a video", "add a caption", "change the caption", "add hashtags", "add these hashtags",
+            "preview my post", "publish this video", "cancel uploading", "cancel the post",
+            "do the same on the next one", "read that again", "don't post it", "dont post it",
+            "what did you just do", "did it work", "undo that if possible", "undo that", "i changed my mind", "cancel it",
+        }
+        is_social_plat_active = self.context.active_platform in {"facebook", "instagram", "tiktok"}
+        has_social_plat_word = any(re.search(r"\b" + p + r"\b", command) for p in ("facebook", "instagram", "tiktok", "insta", "fb"))
+        is_social_ext = (
+            command in SOCIAL_EXTENDED_PHRASES
+            or (is_social_plat_active and command == "cancel")
+            or bool(re.search(r"\b(?:repost|reposted|unrepost|follow|unfollow)\b", command))
+            or bool(re.search(r"\breply\s+to\s+(?:the\s+)?(?:first|second|third|1st|2nd|3rd|\d+)\s+comment\b", command))
+            or bool(re.search(r"^(?:comment|write a comment saying|tell them)\b", command))
+            or bool(re.search(r"\b(?:upload|post)\s+(?:a\s+video|this(?:\s+video)?)\s+(?:on|to|in)\s+(?:facebook|instagram|tiktok)\b", command))
+            or bool(re.search(r"\b(?:open|go to)\s+(?:my\s+)?(?:facebook|instagram|tiktok)\s+(?:feed|reels|for you|inbox|messages)\b", command))
+            or (has_social_plat_word and any(w in command for w in ("search", "message", "dm", "inbox", "upload", "post", "profile", "reels", "for you")))
+            or (is_social_plat_active and bool(re.match(r"^(?:search|find)\s+(?!google\b|the web\b|web\b|more results\b|similar websites\b)", command)))
+            or (is_social_plat_active and bool(re.match(r"^(?:message|send a message to|tell)\s+", command)))
+        )
+        if is_social_ext and "whatsapp" not in command:
+            return {
+                "intent": "social_video_control",
+                "module": "social",
+                "platform": self.context.active_platform,
+                "command": raw_command,
+                "confidence": 0.96,
             }
 
         # 4. Result Navigation, Named Website Opening, and Follow-up Queries
