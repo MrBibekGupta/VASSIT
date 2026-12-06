@@ -2081,7 +2081,7 @@ def listen_for_wake_word(should_stop_fn=None):
 
 
 
-def listen_for_command(should_stop_fn=None):
+def listen_for_command(should_stop_fn=None, start_timeout_seconds=None):
 
 
 
@@ -2119,7 +2119,8 @@ def listen_for_command(should_stop_fn=None):
                     int(SILENCE_DURATION / frame_seconds),
           )
           max_frames = int(MAX_COMMAND_DURATION / frame_seconds)
-          start_timeout_frames = int(SPEECH_START_TIMEOUT / frame_seconds)
+          effective_start_timeout = float(start_timeout_seconds) if start_timeout_seconds is not None else SPEECH_START_TIMEOUT
+          start_timeout_frames = max(1, int(effective_start_timeout / frame_seconds))
           pre_speech_frames_count = max(1, int(PRE_SPEECH_BUFFER_DURATION / frame_seconds))
           post_speech_padding_frames = max(1, int(POST_SPEECH_PADDING_DURATION / frame_seconds))
           pre_speech_buffer = deque(maxlen=pre_speech_frames_count)

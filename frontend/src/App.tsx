@@ -92,10 +92,26 @@ function createMessage(
   }
 }
 
+interface MessengerDashboardState {
+  platform?: string
+  connected?: boolean
+  messageState?: string
+  recentConversations?: string[]
+  selectedRecipient?: string
+  recipientConfirmed?: boolean
+  messageDraft?: string
+  reelShareState?: string
+  reelShareRecipient?: string
+  reelShareCandidates?: string[]
+  lastAction?: string
+  lastActionVerified?: boolean
+}
+
 export default function App() {
   const [status, setStatus] = useState<AssistantStatus>('starting')
   const [transcript, setTranscript] = useState('')
   const [typedCommand, setTypedCommand] = useState('')
+  const [, setMessengerState] = useState<MessengerDashboardState | null>(null)
 
   const [messages, setMessages] = useState<MessageItem[]>([
     {
@@ -113,10 +129,29 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'history' | 'features'
   >('dashboard')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('va_assist_sidebar_collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
   const [historyLoading, setHistoryLoading] = useState(false)
-  const [socialState, setSocialState] = useState<SocialPlatformStateData | null>(null)
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem('va_assist_sidebar_collapsed', String(next))
+      } catch {
+        // Ignore storage errors
+      }
+      return next
+    })
+  }
+  const [, setSocialState] = useState<SocialPlatformStateData | null>(null)
   const [extDiag, setExtDiag] = useState<ExtensionBridgeDiagnostic | null>(null)
-  const [activeService, setActiveService] = useState<ActiveServiceState | null>(null)
+  const [, setActiveService] = useState<ActiveServiceState | null>(null)
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
@@ -272,12 +307,15 @@ export default function App() {
             }
 
             // Handle social platform state updates
-            if (data.type === 'social_state' || data.socialState) {
+            if (data.type === 'social_state' || data.socialState || data.messengerState) {
               const stateObj = (data.socialState || {}) as SocialPlatformStateData
               if (data.activeSocialPlatform) {
                 stateObj.activePlatform = data.activeSocialPlatform
               }
               setSocialState(stateObj)
+              if (data.messengerState) {
+                setMessengerState(data.messengerState as MessengerDashboardState)
+              }
             }
 
             // Handle conversation lifecycle events
@@ -586,34 +624,85 @@ export default function App() {
   )
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       {/* Sidebar Navigation */}
-      <aside className="sidebar">
+      <aside className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div className="brand">
           <div className="brand-icon">VA</div>
-          <div>
-            <h2>VA Assist</h2>
-            <span>Voice Assistant AI</span>
-          </div>
+          {!sidebarCollapsed && (
+            <div className="brand-text">
+              <h2>VA Assist</h2>
+              <span>Voice Assistant AI</span>
+            </div>
+          )}
         </div>
 
         <nav>
-          <button
-            className={`nav-item ${
-              activeTab === 'dashboard' ? 'active' : ''
-            }`}
-            onClick={() => setActiveTab('dashboard')}
-          >
-            Dashboard
-          </button>
+          <div className="nav-item-row">
+            <button
+              className={`nav-item ${
+                activeTab === 'dashboard' ? 'active' : ''
+              }`}
+              onClick={() => setActiveTab('dashboard')}
+              title="Dashboard"
+            >
+              <span className="nav-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1" />
+                  <rect x="14" y="3" width="7" height="7" rx="1" />
+                  <rect x="3" y="14" width="7" height="7" rx="1" />
+                  <rect x="14" y="14" width="7" height="7" rx="1" />
+                </svg>
+              </span>
+              {!sidebarCollapsed && <span className="nav-label">Dashboard</span>}
+            </button>
+
+            <button
+              type="button"
+              className="sidebar-toggle-btn"
+              onClick={toggleSidebar}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              data-testid="sidebar-toggle"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{
+                  transform: sidebarCollapsed ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.25s ease',
+                }}
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <line x1="9" y1="3" x2="9" y2="21" />
+                <polyline points="15 15 12 12 15 9" />
+              </svg>
+            </button>
+          </div>
 
           <button
             className={`nav-item ${
               activeTab === 'history' ? 'active' : ''
             }`}
             onClick={() => setActiveTab('history')}
+            title={`History (${conversations.length})`}
           >
-            History ({conversations.length})
+            <span className="nav-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 14" />
+              </svg>
+            </span>
+            {!sidebarCollapsed && (
+              <span className="nav-label">History ({conversations.length})</span>
+            )}
           </button>
 
           <button
@@ -621,48 +710,62 @@ export default function App() {
               activeTab === 'features' ? 'active' : ''
             }`}
             onClick={() => setActiveTab('features')}
+            title="Features & Help"
           >
-            Features & Help
+            <span className="nav-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+            </span>
+            {!sidebarCollapsed && <span className="nav-label">Features & Help</span>}
           </button>
         </nav>
 
         {/* Chat History Section */}
-        <div className="chat-history-sidebar">
-          <div className="chat-history-sidebar-title">CHAT HISTORY</div>
-          <div className="chat-history-sidebar-list">
-            {conversations.map((conv) => (
-              <button
-                key={conv.id}
-                className={`chat-history-sidebar-item ${
-                  activeConversationId === conv.id ? 'active' : ''
-                }`}
-                onClick={() => void handleSelectConversation(conv.id)}
-                title={conv.title || conv.userCommand}
-              >
-                <span className="chat-history-item-icon">💬</span>
-                <span className="chat-history-item-text">{conv.title || conv.userCommand}</span>
-              </button>
-            ))}
+        {!sidebarCollapsed && (
+          <div className="chat-history-sidebar">
+            <div className="chat-history-sidebar-title">CHAT HISTORY</div>
+            <div className="chat-history-sidebar-list">
+              {conversations.map((conv) => (
+                <button
+                  key={conv.id}
+                  className={`chat-history-sidebar-item ${
+                    activeConversationId === conv.id ? 'active' : ''
+                  }`}
+                  onClick={() => void handleSelectConversation(conv.id)}
+                  title={conv.title || conv.userCommand}
+                >
+                  <span className="chat-history-item-icon">💬</span>
+                  <span className="chat-history-item-text">{conv.title || conv.userCommand}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="sidebar-footer">
           <button
             className="new-chat-btn"
             onClick={startNewConversation}
+            title="Create New Conversation"
           >
-            + Create New Conversation
+            {sidebarCollapsed ? '+' : '+ Create New Conversation'}
           </button>
 
-          <div className="system-pill">
+          <div
+            className="system-pill"
+            title={wsConnected ? 'Backend Connected' : 'Connecting...'}
+          >
             <span
               className={`status-dot ${
                 wsConnected ? 'online' : 'offline'
               }`}
             />
-            <span>
-              {wsConnected ? 'Backend Connected' : 'Connecting...'}
-            </span>
+            {!sidebarCollapsed && (
+              <span>
+                {wsConnected ? 'Backend Connected' : 'Connecting...'}
+              </span>
+            )}
           </div>
         </div>
       </aside>
@@ -694,112 +797,18 @@ export default function App() {
               {status === 'awaiting_clarification' && '● Awaiting clarification...'}
               {status === 'generating_response' && '● Formulating response...'}
             </span>
+          </div>
 
-            {activeService && (
-              <span
-                className="active-service-pill"
-                title={`Active Service: ${activeService.active_service_name} (${activeService.active_service_description})`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 12px',
-                  borderRadius: '16px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  background: 'rgba(59, 130, 246, 0.2)',
-                  border: '1px solid rgba(59, 130, 246, 0.5)',
-                  color: '#93c5fd',
-                }}
-              >
-                <span>{activeService.active_service_icon} {activeService.active_service_short_name}</span>
-              </span>
-            )}
-
-            {activeService && Object.keys(activeService.preserved_tasks || {}).length > 0 && (
-              <span
-                className="preserved-task-pill"
-                title="Paused workflow ready to resume with 'continue' or 'resume'"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 12px',
-                  borderRadius: '16px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  background: 'rgba(234, 179, 8, 0.2)',
-                  border: '1px solid rgba(234, 179, 8, 0.5)',
-                  color: '#fef08a',
-                }}
-              >
-                <span>⏳ Paused: {Object.values(activeService.preserved_tasks)[0]?.task_name || 'Workflow'}</span>
-              </span>
-            )}
-
-            {socialState?.activePlatform && (
-              <span
-                className="social-platform-pill"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 12px',
-                  borderRadius: '16px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  background: 'rgba(99, 102, 241, 0.2)',
-                  border: '1px solid rgba(99, 102, 241, 0.5)',
-                  color: '#c7d2fe',
-                }}
-              >
-                <span>🌐 {socialState.activePlatform.toUpperCase()}</span>
-                {socialState.playbackState && socialState.playbackState !== 'stopped' && (
-                  <span>· {socialState.playbackState === 'playing' ? '▶ Playing' : '⏸ Paused'}</span>
-                )}
-                {socialState.audioState && socialState.audioState !== 'unknown' && (
-                  <span>· {socialState.audioState === 'muted' ? '🔇 Muted' : '🔊 Sound On'}</span>
-                )}
-                {socialState.likeState && socialState.likeState !== 'unknown' && (
-                  <span>· {socialState.likeState === 'liked' ? '❤️ Liked' : '🤍 Unliked'}</span>
-                )}
-              </span>
-            )}
-
-            {/* Chrome Extension Status Badge */}
+          <div className="header-actions">
             <span
-              className="extension-status-pill"
+              className={`extension-status-pill ${extDiag?.connected ? 'connected' : 'disconnected'}`}
               title={
                 extDiag?.connected
                   ? `Extension Active: Session ${extDiag.session_id || 'active'}, heartbeat ${extDiag.seconds_since_heartbeat ?? 0}s ago`
                   : `Extension Disconnected: ${extDiag?.diagnosis || 'Waiting for connection'}. Please enable in chrome://extensions`
               }
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 12px',
-                borderRadius: '16px',
-                fontSize: '12px',
-                fontWeight: 600,
-                background: extDiag?.connected
-                  ? 'rgba(16, 185, 129, 0.2)'
-                  : 'rgba(239, 68, 68, 0.2)',
-                border: extDiag?.connected
-                  ? '1px solid rgba(16, 185, 129, 0.5)'
-                  : '1px solid rgba(239, 68, 68, 0.5)',
-                color: extDiag?.connected ? '#6ee7b7' : '#fca5a5',
-              }}
             >
-              <span
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  background: extDiag?.connected ? '#10b981' : '#ef4444',
-                  boxShadow: extDiag?.connected ? '0 0 6px #10b981' : 'none',
-                }}
-              />
+              <span className={`extension-status-dot ${extDiag?.connected ? 'online' : 'offline'}`} />
               <span>
                 {extDiag?.connected
                   ? 'Chrome Bridge Ready'
@@ -810,38 +819,6 @@ export default function App() {
                   : 'Chrome Extension Disconnected'}
               </span>
             </span>
-          </div>
-
-          <div className="header-actions">
-            <button
-              className="quick-action-pill"
-              onClick={() =>
-                void handleSendCommand('Read the latest headlines')
-              }
-            >
-              📰 Headlines
-            </button>
-
-            <button
-              className="quick-action-pill"
-              onClick={() => void handleSendCommand('Open YouTube')}
-            >
-              ▶ YouTube
-            </button>
-
-            <button
-              className="quick-action-pill"
-              onClick={() => void handleSendCommand('Open Word')}
-            >
-              📝 Word
-            </button>
-
-            <button
-              className="quick-action-pill"
-              onClick={() => void handleSendCommand('Open Excel')}
-            >
-              📊 Excel
-            </button>
           </div>
         </header>
 
@@ -1464,9 +1441,38 @@ export default function App() {
 
               <div className="feature-box">
                 <h4>▶ Dedicated YouTube</h4>
-                <p>"Play relaxing music on YouTube"</p>
-                <p>"Next video" · "Like video"</p>
-                <p>"Comment on this video"</p>
+                <p>• Play video</p>
+                <p>• Pause video</p>
+                <p>• Stop video</p>
+                <p>• Search videos</p>
+                <p>• Next video</p>
+              </div>
+
+              <div className="feature-box">
+                <h4>📘 Facebook</h4>
+                <p>• Play video</p>
+                <p>• Pause video</p>
+                <p>• Stop video</p>
+                <p>• Search videos</p>
+                <p>• Next video</p>
+              </div>
+
+              <div className="feature-box">
+                <h4>📸 Instagram</h4>
+                <p>• Play video</p>
+                <p>• Pause video</p>
+                <p>• Stop video</p>
+                <p>• Search videos</p>
+                <p>• Next video</p>
+              </div>
+
+              <div className="feature-box">
+                <h4>🎵 TikTok</h4>
+                <p>• Play video</p>
+                <p>• Pause video</p>
+                <p>• Stop video</p>
+                <p>• Search videos</p>
+                <p>• Next video</p>
               </div>
 
               <div className="feature-box">
@@ -1484,10 +1490,16 @@ export default function App() {
               </div>
 
               <div className="feature-box">
-                <h4>✉ Gmail Integration</h4>
-                <p>"Open Gmail" · "Compose email"</p>
-                <p>"Send email to john@example.com"</p>
-                <p>"Check my incoming emails"</p>
+                <h4>💬 Bilingual Natural Conversation</h4>
+                <p>
+                  Speak naturally in Nepali or English, and VA Assist
+                  understands and responds conversationally in both languages.
+                </p>
+                <p>• Natural conversation in English</p>
+                <p>• Natural conversation in Nepali</p>
+                <p>• Understand and respond in both languages</p>
+                <p>• Conversational voice interaction</p>
+                <p>• Natural voice responses</p>
               </div>
             </div>
           </div>

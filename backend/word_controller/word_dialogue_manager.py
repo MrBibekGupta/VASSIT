@@ -80,6 +80,33 @@ class WordDialogueManager:
         intent = interpreted.get("intent")
 
         # ---------------------------------------------------------------------
+        # 0. Close Word / Switch Dictation Mode
+        # ---------------------------------------------------------------------
+        if intent == "close_word":
+            try:
+                self.wc.close_document(save_changes=False)
+                if getattr(self.wc, "app", None) is not None and hasattr(self.wc.app, "Quit"):
+                    try:
+                        self.wc.app.Quit(SaveChanges=False)
+                    except Exception:
+                        pass
+                    self.wc.app = None
+            except Exception as e:
+                logger.warning(f"Error closing Microsoft Word: {e}")
+            self.session.reset()
+            still_open = getattr(self.wc, "document", None) is not None
+            if still_open:
+                return False, "Attempted to close Microsoft Word, but the document reference is still open.", {}
+            return True, "Microsoft Word is closed.", {"word_closed": True}
+
+        if intent == "set_dictation_mode":
+            mode = interpreted.get("params", {}).get("mode", "verbatim")
+            setattr(self.context, "dictation_mode", mode)
+            if mode == "polished":
+                return True, "Polished dictation mode enabled. Spoken English will be refined while preserving your meaning.", {}
+            return True, "Verbatim dictation mode enabled. Dictated text will be written exactly as spoken.", {}
+
+        # ---------------------------------------------------------------------
         # 1. Opening Word / Launch Request
         # ---------------------------------------------------------------------
         if intent == "open_word" or current_state == STATE_IDLE:
@@ -352,7 +379,15 @@ class WordDialogueManager:
         # ---------------------------------------------------------------------
         if current_state in (STATE_READY_FOR_DICTATION, STATE_DICTATION_ACTIVE):
             self.session.set_state(STATE_DICTATION_ACTIVE)
-            status, msg = DICTATION_MANAGER.handle_dictation_turn(clean_input, self.wc)
+            dictated_text = clean_input
+            if getattr(self.context, "dictation_mode", "verbatim") == "polished" and not DICTATION_PROCESSOR.is_dictation_finished(clean_input):
+                try:
+                    polished, _ = GRAMMAR_CORRECTOR.correct_text(clean_input)
+                    if polished and polished.strip():
+                        dictated_text = polished.strip()
+                except Exception:
+                    pass
+            status, msg = DICTATION_MANAGER.handle_dictation_turn(dictated_text, self.wc)
 
             if status == "finished":
                 self.session.set_state(

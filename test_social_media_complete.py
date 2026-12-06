@@ -161,7 +161,8 @@ class TestSocialMediaComplete(unittest.TestCase):
 
             # Retry confirm succeeds
             ok3, msg3 = sm.handle_social_media_command("send comment", current_site="facebook")
-            self.assertIn("verified", msg3.lower())
+            self.assertTrue(ok3)
+            self.assertIn("has been sent successfully", msg3.lower())
             self.assertEqual(sm._comment_state, "idle")
 
     def test_06_direct_messaging_safety_and_verification(self):
@@ -186,7 +187,7 @@ class TestSocialMediaComplete(unittest.TestCase):
             sm._message_state = "draft_ready"
             ok3, msg3 = sm.handle_social_media_command("send message", current_site="instagram")
             self.assertTrue(ok3)
-            self.assertIn("verified", msg3.lower())
+            self.assertIn("sent successfully", msg3.lower())
 
     def test_07_upload_workflow_with_caption_hashtags_and_publish(self):
         """Video upload scans local files, accepts caption/hashtags, previews, and publishes on confirmation."""

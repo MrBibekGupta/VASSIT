@@ -375,6 +375,8 @@ class ExtensionBridgeManager:
             # An unexpected pause occurs ONLY if it was playing before and paused afterwards
             unexpected_pause = (not before_paused and actual_paused) or res.get("result_type") == "unmute_paused"
             if unexpected_pause:
+                if res.get("error_code") == "autoplay_gesture_required":
+                    return False, "Chrome blocked unmuting without a direct click on the Instagram tab, so the video paused."
                 return False, "I couldn't turn on the sound. The video paused."
 
             if verified:
@@ -438,7 +440,9 @@ class ExtensionBridgeManager:
         timeout: float = 12.0,
     ) -> Dict[str, Any]:
         """Execute a state-aware, verified social media DOM action via the extension."""
-        return self.send_command_sync(
+        if (platform or "").lower() == "facebook":
+            print(f"[FACEBOOK][EXTENSION] Sending social_action={action!r} connected={self.is_connected()}")
+        res = self.send_command_sync(
             "social_action",
             {
                 "platform": platform,
@@ -447,6 +451,9 @@ class ExtensionBridgeManager:
             },
             timeout=timeout,
         )
+        if (platform or "").lower() == "facebook":
+            print(f"[FACEBOOK][EXTENSION] Response action={action!r} success={res.get('success')} verified={res.get('state_verified')}")
+        return res
 
     def navigate_history(self, platform: str, direction: str = "back") -> Dict[str, Any]:
         """Navigate browser tab history back or forward."""

@@ -35,6 +35,7 @@ _scroll_active = False
 
 # In-memory message workflow.
 _message_state = "idle"
+_message_lifecycle_state = "MESSAGE_IDLE"
 _message_platform = ""
 _message_recipient = ""
 _message_recipient_confirmed = False
@@ -44,8 +45,23 @@ _last_search_platform = ""
 _last_search_query = ""
 
 _comment_state = "idle"
+_comment_lifecycle_state = "IDLE"  # IDLE | COMMENT_BOX_OPEN | COMMENT_DRAFT | COMMENT_REVIEW | COMMENT_SUBMITTING | COMMENT_COMPLETED | COMMENT_CANCELLED
 _comment_platform = ""
 _comment_draft = ""
+
+
+def _set_comment_state(state: str, lifecycle: str = "") -> None:
+    global _comment_state, _comment_lifecycle_state
+    _comment_state = state
+    if lifecycle:
+        _comment_lifecycle_state = lifecycle
+    else:
+        _comment_lifecycle_state = {
+            "idle": "IDLE",
+            "awaiting_text": "WAITING_FOR_COMMENT",
+            "draft_ready": "AWAITING_COMMENT_CONFIRMATION",
+            "submitting": "SUBMITTING_COMMENT",
+        }.get(state, "IDLE")
 
 _video_audio_state = {}
 _video_volume_level = {}
@@ -65,6 +81,97 @@ _upload_data = {
     "privacy": "public",
 }
 _comment_reply_index = None
+
+# Text / general post drafting workflow state
+_post_draft_state = "idle"  # idle | awaiting_platform | awaiting_content | review | publishing
+
+# Discovered Facebook posts cache for "find/read/open that post"
+_last_discovered_fb_posts = []
+_last_selected_fb_post = None
+_fb_post_cursor = 0
+_post_lifecycle_state = "IDLE"  # IDLE | COMPOSER_OPEN | COLLECTING_CONTENT | REVIEW_PENDING | PUBLISH_PENDING | PUBLISHING | PUBLISHED | CANCELLED
+_post_draft_data = {
+    "platform": "",
+    "content": "",
+}
+
+
+def _set_post_state(draft_state: str, lifecycle: str = "") -> None:
+    global _post_draft_state, _post_lifecycle_state
+    _post_draft_state = draft_state
+    if lifecycle:
+        _post_lifecycle_state = lifecycle
+    else:
+        _post_lifecycle_state = {
+            "idle": "IDLE",
+            "awaiting_platform": "COMPOSER_OPEN",
+            "awaiting_content": "COLLECTING_CONTENT",
+            "review": "REVIEW_PENDING",
+            "publishing": "PUBLISHING",
+        }.get(draft_state, "IDLE")
+
+
+def _get_live_composer_text(plat: str, fallback: str) -> str:
+    if plat == "facebook" and _post_draft_data.get("composer_open"):
+        try:
+            ok_g, res_g = get_adapter(plat)._run_dom_social("get_composer_text", {})
+            if ok_g and isinstance(res_g, dict) and (res_g.get("content") or "").strip():
+                return res_g.get("content", "").strip()
+        except Exception:
+            pass
+    return fallback
+
+
+def finalize_post_dictation_on_speech_end() -> Tuple[bool, str]:
+    """Idempotently transition an active non-empty Facebook post draft from content collection to review."""
+    global _post_draft_state, _post_lifecycle_state, _post_draft_data
+    if _post_draft_state != "awaiting_content" or _post_lifecycle_state not in {
+        "COLLECTING_CONTENT", "WAITING_FOR_POST_CONTENT", "DICTATING_POST", "ADD_MORE_OR_FINISH",
+    }:
+        return False, ""
+    plat = _post_draft_data.get("platform") or "facebook"
+    tracked_text = (_post_draft_data.get("content") or "").strip()
+    live_text = _get_live_composer_text(plat, "")
+    final_text = live_text or tracked_text
+    if not final_text:
+        return False, ""
+    _post_draft_data["content"] = final_text
+    _post_draft_data["dictating"] = False
+    try:
+        from backend.voice_service import SPEECH_COORDINATOR
+        SPEECH_COORDINATOR.finalize_session()
+    except Exception:
+        pass
+    if plat == "facebook" and _post_draft_data.get("composer_open") and live_text != final_text:
+        try:
+            get_adapter(plat)._run_dom_social("compose_post", {"content": final_text, "publish": False})
+        except Exception:
+            pass
+    _set_post_state("review", "AWAITING_PUBLISH_CONFIRMATION")
+    return True, (
+        f"Have you finished writing your post? Your draft is: \"{final_text}\". "
+        "Would you like me to post this or cancel it?"
+    )
+
+# Voice-controlled Reel sharing with friend selection state
+# idle | identifying_reel | opening_share | reading_recipients | awaiting_recipient | awaiting_send_confirmation | sending | completed | cancelled | failed
+_reel_share_state = "idle"
+_reel_share_lifecycle_state = "SHARE_IDLE"  # SHARE_IDLE | SHARE_DIALOG_OPEN | AWAITING_RECIPIENT | RECIPIENT_SELECTED | AWAITING_SEND_CONFIRMATION | SENDING | SHARE_SENT | SHARE_UNVERIFIED | SHARE_CANCELLED
+_reel_share_data = {
+    "platform": "",
+    "reel_id": "",
+    "reel_url": "",
+    "recipients": [],
+    "selected_recipient": None,
+    "started_at": 0.0,
+    "last_send_key": "",
+}
+
+# Unified messaging platform-identification state (when platform isn't specified yet)
+_msg_platform_pending = {"active": False, "recipient": "", "content": "", "started_at": 0.0}
+_message_candidates = []
+_message_started_at = 0.0
+_last_msg_send_key = ""
 
 
 PLATFORMS = {
@@ -379,7 +486,7 @@ class BasePlatformAdapter:
         return self.open_home()
 
     def open_home(self) -> Tuple[bool, str]:
-        global _message_state, _message_draft_parts, _message_recipient, _message_recipient_confirmed, _comment_state, _comment_draft, _upload_state, _pending_social_confirm
+        global _message_state, _message_lifecycle_state, _message_draft_parts, _message_recipient, _message_recipient_confirmed, _comment_state, _comment_draft, _upload_state, _post_draft_state, _post_draft_data, _pending_social_confirm
         _message_state = "idle"
         _message_draft_parts = []
         _message_recipient = ""
@@ -387,6 +494,8 @@ class BasePlatformAdapter:
         _comment_state = "idle"
         _comment_draft = ""
         _upload_state = "idle"
+        _post_draft_state = "idle"
+        _post_draft_data = {"platform": "", "content": ""}
         _pending_social_confirm = None
         url = self.config.get("home", "")
         self.manager.set_active_platform(self.platform, url=url, page_type="home")
@@ -1230,7 +1339,7 @@ def _click_video_control(
 
 def _begin_comment_flow(platform: str) -> Tuple[bool, str]:
 
-    global _comment_state, _comment_platform, _comment_draft
+    global _comment_state, _comment_platform, _comment_draft, _comment_lifecycle_state
 
     platform = _canonical(platform)
 
@@ -1238,6 +1347,57 @@ def _begin_comment_flow(platform: str) -> Tuple[bool, str]:
         return True, (
             "WhatsApp does not have public video comments."
         )
+
+    dom = _browser_dom()
+
+    # Check unresolved / unverified / submitted previous comment state before opening a fresh box
+    if _comment_lifecycle_state == "COMMENT_SUBMISSION_UNVERIFIED" and _comment_draft:
+        if dom is not None and hasattr(dom, "social_action"):
+            try:
+                v_res = dom.social_action(platform, "verify_comment", {"text": _comment_draft})
+                if v_res.get("success") and v_res.get("state_verified"):
+                    prev = _comment_draft
+                    _comment_draft = ""
+                    _comment_platform = platform
+                    _set_comment_state("awaiting_text", "WAITING_FOR_COMMENT")
+                    return True, (
+                        f"Your previous comment (\"{prev}\") was found in the thread. "
+                        "Would you like to write another comment?"
+                    )
+            except Exception:
+                pass
+        return True, (
+            f"Your previous comment (\"{_comment_draft}\") could not be confirmed yet. "
+            "Would you like me to check again, retry, edit, or discard it?"
+        )
+
+    if _comment_draft and _comment_state in {"awaiting_text", "draft_ready"}:
+        return True, (
+            f"You still have an unresolved comment draft: \"{_comment_draft}\". "
+            "Say 'send comment' to submit, 'edit comment' to change it, or 'cancel comment' to discard it."
+        )
+
+    if dom is not None and hasattr(dom, "social_action"):
+        try:
+            from backend import extension_bridge
+            if extension_bridge.BRIDGE.is_connected():
+                res = dom.social_action(platform, "open_comments", {})
+                if not res.get("success"):
+                    return False, res.get("message") or f"Could not open the comment box on {platform.title()}."
+                _comment_platform = platform
+                _comment_draft = ""
+                _set_comment_state("awaiting_text", "WAITING_FOR_COMMENT")
+                try:
+                    from backend.voice_service import SPEECH_COORDINATOR
+                    SPEECH_COORDINATOR.start_session("facebook_comment")
+                except Exception:
+                    pass
+                return True, (
+                    "The comment box is open. What would you like to comment? "
+                    "I will not post it until you say 'send comment', or say 'cancel comment' to discard."
+                )
+        except Exception:
+            pass
 
     handled, result = _click_video_control(
         platform,
@@ -1252,14 +1412,11 @@ def _begin_comment_flow(platform: str) -> Tuple[bool, str]:
 
     _comment_platform = platform
     _comment_draft = ""
-    _comment_state = "awaiting_text"
+    _set_comment_state("awaiting_text", "WAITING_FOR_COMMENT")
 
     return True, (
-        f"Opened the comments control on the current visible "
-        f"{platform.title()} post/video. "
-        "Say the comment you want to write. "
-        "I will not post it until you say 'send comment'. "
-        "Say 'cancel comment' to stop."
+        "The comment box is open. What would you like to comment? "
+        "I will not post it until you say 'send comment', or say 'cancel comment' to discard."
     )
 
 
@@ -1285,16 +1442,24 @@ def _type_comment(text: str) -> Tuple[bool, str]:
         if _comment_draft
         else text
     )
+    _set_comment_state("awaiting_text", "COMMENT_DRAFT")
 
     if hasattr(dom, "social_action"):
         res = dom.social_action(_comment_platform, "write_comment", {"text": combined})
         if res.get("success"):
-            _comment_draft = combined
-            _comment_state = "draft_ready"
+            live_c = str(res.get("content") or combined).strip()
+            _comment_draft = live_c
+            _set_comment_state("draft_ready", "AWAITING_COMMENT_CONFIRMATION")
             return True, (
-                f"Your comment is: {combined}. Should I post it? "
+                f"Your comment is: {live_c}. Should I post it? "
                 "Say 'yes' or 'send comment' to submit, or 'cancel comment' to discard."
             )
+        try:
+            from backend import extension_bridge
+            if extension_bridge.BRIDGE.is_connected():
+                return False, res.get("message") or "Could not type the comment into the visible comment box."
+        except Exception:
+            pass
 
     try:
         response = dom.type_text(
@@ -1304,7 +1469,7 @@ def _type_comment(text: str) -> Tuple[bool, str]:
         )
 
         _comment_draft = combined
-        _comment_state = "draft_ready"
+        _set_comment_state("draft_ready", "AWAITING_COMMENT_CONFIRMATION")
 
         return True, (
             f"Your comment is: {combined}. Should I post it? "
@@ -1331,18 +1496,27 @@ def _send_comment() -> Tuple[bool, str]:
     platform = _comment_platform
     draft = _comment_draft
     dom = _browser_dom()
+    _set_comment_state("submitting", "COMMENT_SUBMITTING")
 
     if dom is not None and hasattr(dom, "social_action"):
         res = dom.social_action(platform, "submit_comment", {"text": draft})
         SOCIAL_STATE_MANAGER.state.last_action = f"comment on {platform}"
         SOCIAL_STATE_MANAGER.state.last_action_verified = bool(res.get("state_verified"))
-        if res.get("success"):
-            _comment_state = "idle"
+        if res.get("success") and res.get("state_verified"):
             _comment_draft = ""
             _comment_platform = ""
             _comment_reply_index = None
-            return True, res.get("message") or f"Posted your comment: '{draft}'."
-        return True, (res.get("message") or "The comment may not have been submitted.") + " The draft remains available."
+            _set_comment_state("idle", "COMMENT_SUBMITTED")
+            if platform == "facebook":
+                print(f"[FACEBOOK][VERIFY] comment_submit verified=True")
+            return True, f"Your comment has been sent successfully. Commented: \"{draft}\"."
+        _set_comment_state("draft_ready", "COMMENT_SUBMISSION_UNVERIFIED")
+        if platform == "facebook":
+            print(f"[FACEBOOK][VERIFY] comment_submit verified=False")
+        return False, (
+            "I could not verify whether Facebook submitted your comment. "
+            "Your draft is preserved. Would you like me to check again, retry, or cancel it?"
+        )
 
     handled, response = _click_video_control(
         platform,
@@ -1353,16 +1527,17 @@ def _send_comment() -> Tuple[bool, str]:
         phrase in response.lower()
         for phrase in ("could not", "not completed", "not found")
     ):
+        _set_comment_state("draft_ready", "COMMENT_REVIEW")
         return handled, (
             response
             + " The draft remains available; "
             "nothing was confirmed posted."
         )
 
-    _comment_state = "idle"
     _comment_draft = ""
     _comment_platform = ""
     _comment_reply_index = None
+    _set_comment_state("idle", "COMMENT_COMPLETED")
 
     return True, (
         response
@@ -1373,15 +1548,16 @@ def _send_comment() -> Tuple[bool, str]:
 
 def _cancel_comment() -> Tuple[bool, str]:
 
-    global _comment_state, _comment_draft, _comment_platform
+    global _comment_state, _comment_draft, _comment_platform, _comment_reply_index
 
-    _comment_state = "idle"
+    plat = _comment_platform or "facebook"
     _comment_draft = ""
     _comment_platform = ""
+    _comment_reply_index = None
+    _set_comment_state("idle", "COMMENT_CANCELLED")
 
     return True, (
-        "Comment drafting cancelled. "
-        "Nothing was posted by VA Assist."
+        f"Your comment draft has been cancelled. What else would you like to do on {plat.title()}?"
     )
 
 
@@ -1481,34 +1657,92 @@ def _click_message_ui(
         return False
 
 
+def get_messenger_dashboard_state() -> dict:
+    """Return current Facebook Messenger & Reel-share state for the VA Assist dashboard."""
+    dom = _browser_dom()
+    connected = False
+    try:
+        from backend import extension_bridge
+        connected = bool(extension_bridge.BRIDGE.is_connected())
+    except Exception:
+        connected = bool(dom is not None and hasattr(dom, "social_action"))
+    return {
+        "platform": _message_platform or _reel_share_data.get("platform") or SOCIAL_STATE_MANAGER.active_platform or "",
+        "connected": connected,
+        "messageState": _message_state,
+        "recentConversations": [c.get("name", "") for c in (_message_candidates or [])[:3]],
+        "selectedRecipient": _message_recipient,
+        "recipientConfirmed": bool(_message_recipient_confirmed),
+        "messageDraft": " ".join(p for p in _message_draft_parts if p).strip(),
+        "reelShareState": _reel_share_state,
+        "reelShareRecipient": (_reel_share_data.get("selected_recipient") or {}).get("name", ""),
+        "reelShareCandidates": [r.get("name", "") for r in (_reel_share_data.get("recipients") or [])[:3]],
+        "lastAction": SOCIAL_STATE_MANAGER.state.last_action,
+        "lastActionVerified": bool(SOCIAL_STATE_MANAGER.state.last_action_verified),
+    }
+
+
+def _list_recent_conversations(platform: str) -> Tuple[bool, str]:
+    global _message_state, _message_lifecycle_state, _message_lifecycle_state, _message_platform, _message_candidates, _message_recipient, _message_recipient_confirmed, _message_draft_parts
+    platform = _canonical(platform)
+    _message_lifecycle_state = "FETCHING_RECENT_CONVERSATIONS"
+    print(f"[FACEBOOK][MESSENGER] Fetching recent conversations on {platform}")
+    dom = _browser_dom()
+    recent = []
+    if dom is not None and hasattr(dom, "social_action"):
+        res = dom.social_action(platform, "inbox_list_chats", {})
+        if res.get("success") and res.get("chats"):
+            recent = [str(c).strip() for c in res.get("chats")[:3] if str(c).strip()]
+    if not recent and dom is not None and hasattr(dom, "recent_recipients"):
+        try:
+            recent = dom.recent_recipients(platform, 3) or []
+        except Exception:
+            recent = []
+    if not recent:
+        _message_lifecycle_state = "MESSAGE_IDLE"
+        return False, (
+            f"I could not read your recent conversations in {platform.title()}. "
+            "Please make sure Messenger is open and visible, then try again."
+        )
+    _message_platform = platform
+    _message_candidates = [{"index": idx, "name": name} for idx, name in enumerate(recent[:3], 1)]
+    _message_state = "awaiting_recipient_choice"
+    _message_lifecycle_state = "AWAITING_RECIPIENT"
+    _message_lifecycle_state = "AWAITING_RECIPIENT"
+    print(f"[FACEBOOK][MESSENGER] Extracted {len(_message_candidates)} recent conversations")
+    lines = "\n".join(f"{idx}. {name}" for idx, name in enumerate(recent[:3], 1))
+    count_word = "three " if len(recent[:3]) == 3 else ""
+    return True, f"Opening Facebook Messenger. Here are your {count_word}most recent conversations:\n\n{lines}\n\nWho would you like to message?"
+
+
 def _select_recipient_in_inbox(
     platform: str,
     recipient: str,
-) -> bool:
+) -> dict:
 
     dom = _browser_dom()
 
     if dom is None:
-        return False
+        return {"success": False}
 
     if hasattr(dom, "social_action"):
         res = dom.social_action(_canonical(platform), "inbox_open_chat", {"recipient": recipient})
-        if res.get("success"):
-            return True
+        if isinstance(res, dict):
+            return res
 
     try:
         dom.select_recipient(
             _canonical(platform),
             recipient,
         )
-        return True
+        return {"success": True, "state_verified": False, "recipient": recipient}
 
     except Exception as error:
         print(
             "Recipient selection error:",
             repr(error),
         )
-        return False
+        return {"success": False}
 
 
 def _extract_recipient_name(value: str) -> str:
@@ -1538,11 +1772,13 @@ def _begin_message_flow(
     recipient: str = "",
 ) -> Tuple[bool, str]:
 
-    global _message_state
+    global _message_state, _message_lifecycle_state
     global _message_platform
+    global _comment_platform, _comment_draft, _comment_reply_index
     global _message_recipient
     global _message_recipient_confirmed
     global _message_draft_parts
+    global _message_candidates
     global _comment_state
     global _comment_draft
 
@@ -1568,41 +1804,65 @@ def _begin_message_flow(
 
     if _message_recipient:
 
-        time.sleep(1.5)
+        time.sleep(0.2)
 
-        selected = _select_recipient_in_inbox(
+        # Check cached recent conversations first for exact/unique match
+        if _message_candidates:
+            cand_exact = [c for c in _message_candidates if c["name"].lower() == _message_recipient.lower()]
+            cand_part = cand_exact or [c for c in _message_candidates if _message_recipient.lower() in c["name"].lower()]
+            if len(cand_part) > 1:
+                _message_candidates = [{"index": i, "name": c["name"]} for i, c in enumerate(cand_part, 1)]
+                _message_state = "awaiting_recipient_choice"
+                _message_lifecycle_state = "AWAITING_RECIPIENT"
+                opts = "\n".join(f"{c['index']}. {c['name']}" for c in _message_candidates)
+                return True, f"I found multiple contacts matching {_message_recipient}:\n\n{opts}\n\nWhich one would you like to choose?"
+
+        sel_res = _select_recipient_in_inbox(
             platform,
             _message_recipient,
         )
 
-        _message_state = (
-            "awaiting_recipient_confirmation"
-            if selected
-            else "awaiting_recipient"
-        )
+        if sel_res.get("ambiguous") and sel_res.get("matches"):
+            _message_candidates = sel_res.get("matches")[:3]
+            _message_state = "awaiting_recipient_choice"
+            _message_lifecycle_state = "AWAITING_RECIPIENT"
+            opts = "\n".join(f"{m['index']}. {m['name']}" for m in _message_candidates)
+            return True, f"I found multiple contacts matching {_message_recipient}:\n\n{opts}\n\nWhich one would you like to choose?"
 
-        if selected:
+        if sel_res.get("success"):
+            resolved_name = sel_res.get("recipient") or _message_recipient
+            _message_recipient = resolved_name
+            if platform == "facebook" and sel_res.get("state_verified"):
+                _message_recipient_confirmed = True
+                _message_state = "awaiting_text"
+                return True, f"You're messaging {resolved_name}. What would you like to say?"
+            _message_state = "awaiting_recipient_confirmation"
             return True, (
                 f"I searched the {platform.title()} message inbox "
-                f"for {_message_recipient} and attempted to open "
-                "the first result. "
-                "I cannot verify the person's identity automatically. "
+                f"for {resolved_name} and opened the conversation. "
                 "Check the visible conversation now. "
                 "If it is correct, say 'confirm recipient'. "
                 "If not, say 'no, choose again' or 'cancel message'."
             )
 
+        _message_state = "awaiting_recipient"
         return True, (
             f"I opened {platform.title()} messages, but could not "
-            f"safely select a result for {_message_recipient}. "
-            "Please select the correct conversation manually, "
-            "then say 'confirm recipient'. "
-            "Or say 'cancel message'."
+            f"find a matching conversation for {_message_recipient}. "
+            "Please say the recipient's full name, or say 'cancel message'."
         )
 
     _message_state = "awaiting_recipient_choice"
+    _message_lifecycle_state = "AWAITING_RECIPIENT"
 
     dom = _browser_dom()
+
+    if platform == "facebook" and dom is not None and hasattr(dom, "social_action"):
+        verify_res = dom.social_action(platform, "inbox_verify_open", {})
+        if isinstance(verify_res, dict) and "success" in verify_res:
+            if not verify_res.get("success"):
+                _message_state = "idle"
+                return False, verify_res.get("message") or "Could not verify that Facebook Messenger opened in Chrome."
 
     recent = []
     if dom is not None and hasattr(dom, "social_action"):
@@ -1625,6 +1885,7 @@ def _begin_message_flow(
             recent = []
 
     if recent:
+        _message_candidates = [{"index": idx, "name": name} for idx, name in enumerate(recent, 1)]
         spoken = "; ".join(
             f"{index}: {name}"
             for index, name in enumerate(recent, 1)
@@ -1649,56 +1910,58 @@ def _begin_message_flow(
 
 def _type_message_text(text: str) -> Tuple[bool, str]:
 
-    global _message_state, _message_draft_parts
+    global _message_state, _message_lifecycle_state, _message_lifecycle_state, _message_draft_parts
 
     text = _clean(text)
 
     if not text:
         return True, "Please say the message text again."
 
-    dom = _browser_dom()
+    combined = " ".join(
+        part
+        for part in (_message_draft_parts + [text])
+        if part
+    ).strip()
 
-    if dom is None:
-        return True, (
-            "Browser automation helper is missing. "
-            "Restore browser_dom.py and install Playwright."
-        )
+    _message_draft_parts.append(text)
+    _message_state = "draft_ready"
+    _message_lifecycle_state = "AWAITING_SEND_CONFIRMATION"
+    print(f"[FACEBOOK][MESSENGER] Draft ready len={len(combined)} recipient={_message_recipient!r}")
 
-    try:
-        combined = " ".join(
-            part
-            for part in (_message_draft_parts + [text])
-            if part
-        ).strip()
+    sep = "" if combined.endswith(("?", "!", ".")) else "."
+    return True, (
+        f"Your message is: {combined}{sep} "
+        "Do you want me to send it?"
+    )
 
-        response = dom.type_text(
-            _message_platform,
-            "message",
-            combined,
-        )
 
-        _message_draft_parts.append(text)
-        _message_state = "draft_ready"
-
-        return True, (
-            response
-            + " Say 'send message' only when you are ready to send, "
-            "or 'cancel message' to discard."
-        )
-
-    except Exception as error:
-        return True, (
-            f"I could not type the message: {error}. Nothing was sent."
-        )
+def finalize_message_dictation_on_speech_end() -> Tuple[bool, str]:
+    """Finalize Messenger dictation on automatic speech endpoint without requiring a stop command."""
+    global _message_state, _message_lifecycle_state, _message_lifecycle_state, _message_draft_parts
+    if _message_state != "awaiting_text" or not _message_draft_parts:
+        return False, ""
+    combined = " ".join(p for p in _message_draft_parts if p).strip()
+    if not combined:
+        return False, ""
+    _message_state = "draft_ready"
+    _message_lifecycle_state = "AWAITING_SEND_CONFIRMATION"
+    sep = "" if combined.endswith(("?", "!", ".")) else "."
+    print(f"[FACEBOOK][MESSENGER] Speech endpoint finalized draft len={len(combined)}")
+    return True, f"Your message is: {combined}{sep} Do you want me to send it?"
 
 
 def _send_draft() -> Tuple[bool, str]:
 
-    global _message_state
+    global _message_state, _message_lifecycle_state, _message_lifecycle_state
     global _message_draft_parts
     global _message_recipient
     global _message_recipient_confirmed
     global _message_platform
+    global _last_msg_send_key
+    global _message_candidates
+
+    if _message_state == "sending":
+        return True, "Your message is currently being sent. Please wait a moment."
 
     if (
         _message_state != "draft_ready"
@@ -1727,19 +1990,40 @@ def _send_draft() -> Tuple[bool, str]:
 
     combined = " ".join(p for p in _message_draft_parts if p).strip()
     recipient = _message_recipient
+    plat = _message_platform
+    send_key = f"{plat}|{recipient}|{combined}"
+    if _last_msg_send_key == send_key and send_key:
+        return True, f"Already sent this message to {recipient} on {plat.title()}."
 
     if hasattr(dom, "social_action"):
-        res = dom.social_action(_message_platform, "inbox_send_message", {"text": combined})
-        SOCIAL_STATE_MANAGER.state.last_action = f"send_message on {_message_platform}"
+        _message_state = "sending"
+        _message_lifecycle_state = "SENDING_MESSAGE"
+        print(f"[FACEBOOK][MESSENGER] Submitting message to {recipient!r}")
+        res = dom.social_action(plat, "inbox_send_message", {"text": combined, "recipient": recipient})
+        SOCIAL_STATE_MANAGER.state.last_action = f"send_message on {plat}"
         SOCIAL_STATE_MANAGER.state.last_action_verified = bool(res.get("state_verified"))
-        if res.get("success"):
+        delivery_status = res.get("delivery_status", "sent" if res.get("success") else "failed")
+        print(f"[FACEBOOK][MESSENGER] Delivery verification result status={delivery_status} verified={bool(res.get('state_verified'))}")
+        if res.get("success") and res.get("state_verified"):
+            _last_msg_send_key = send_key
             _message_state = "idle"
+            _message_lifecycle_state = "MESSAGE_SENT"
             _message_draft_parts = []
             _message_recipient = ""
             _message_recipient_confirmed = False
             _message_platform = ""
-            return True, (res.get("message") or f"Message sent to {recipient}: '{combined}'.")
-        return True, (res.get("message") or "Failed to send message.") + " Draft was preserved."
+            _message_candidates = []
+            return True, f"Your message has been sent successfully to {recipient}."
+        if delivery_status == "uncertain":
+            _message_state = "draft_ready"
+            _message_lifecycle_state = "MESSAGE_UNVERIFIED"
+            return False, (
+                res.get("message")
+                or f"The send action was completed for {recipient}, but I couldn't verify whether the message appeared in the conversation. Draft was preserved."
+            )
+        _message_state = "draft_ready"
+        _message_lifecycle_state = "AWAITING_SEND_CONFIRMATION"
+        return False, (res.get("message") or "I couldn't send the message. The platform did not confirm the result.") + " Draft was preserved."
 
     try:
         response = dom.send_message(_message_platform)
@@ -1764,7 +2048,7 @@ def _send_draft() -> Tuple[bool, str]:
 
 def _cancel_message_flow() -> Tuple[bool, str]:
 
-    global _message_state
+    global _message_state, _message_lifecycle_state
     global _message_draft_parts
     global _message_recipient
     global _message_platform
@@ -1996,15 +2280,25 @@ def handle_social_media_command(
 ) -> Tuple[bool, str]:
     """Return (handled, response) for social media commands."""
 
-    global _message_state
+    global _message_state, _message_lifecycle_state
     global _message_platform
+    global _comment_platform, _comment_draft, _comment_reply_index
     global _message_recipient
     global _message_recipient_confirmed
     global _message_draft_parts
+    global _message_candidates
     global _comment_state
     global _comment_draft
     global _pending_social_confirm
     global _upload_state
+    global _post_draft_state
+    global _post_draft_data
+    global _reel_share_state, _reel_share_lifecycle_state
+    global _reel_share_data
+    global _msg_platform_pending
+    global _message_candidates
+    global _message_started_at
+    global _last_msg_send_key
 
     raw_command = re.sub(
         r"\s+",
@@ -2060,16 +2354,54 @@ def handle_social_media_command(
             _pending_social_confirm = None
             return True, "Cancelled. Nothing was reposted or shared."
 
-    if text in {"cancel", "cancel it", "i changed my mind", "don't post it", "dont post it", "stop what you're doing", "stop what you are doing"}:
+    is_cancel_post_cmd = (
+        text in {
+            "cancel", "cancel cancel", "cancel it", "cancel the post", "cancel this post",
+            "discard", "discard post", "discard the post", "discard this post",
+            "don't publish", "dont publish", "don't post", "dont post", "don't post it", "dont post it",
+            "forget this draft", "forget the draft", "i changed my mind",
+            "stop what you're doing", "stop what you are doing",
+        }
+        or bool(re.fullmatch(r"(?:cancel|discard)(?:\s+(?:cancel|discard|post|the\s+post|this\s+post|draft|this\s+draft|it))+", text))
+    )
+
+    if is_cancel_post_cmd:
+        if text in {"cancel comment", "cancel the comment", "cancel my comment", "discard comment", "discard the comment", "cancel commenting"}:
+            if _comment_state != "idle":
+                return _cancel_comment()
+            return True, "There is no comment draft to cancel."
+
+        if _post_draft_state != "idle":
+            cancelled_plat = _post_draft_data.get("platform") or active_platform or "facebook"
+            was_composer_open = bool(_post_draft_data.get("composer_open"))
+            _post_draft_state = "idle"
+            _post_draft_data = {"platform": "", "content": ""}
+            if _pending_social_confirm and _pending_social_confirm.get("platform") == cancelled_plat:
+                _pending_social_confirm = None
+            if cancelled_plat == "facebook":
+                dom = _browser_dom()
+                if dom is not None and hasattr(dom, "social_action") and was_composer_open:
+                    try:
+                        dom.social_action("facebook", "close_composer", {})
+                    except Exception:
+                        pass
+            return True, f"{cancelled_plat.title()} post discarded. What else would you like to do on {cancelled_plat.title()}?"
+
         did_cancel = False
         if _comment_state != "idle":
-            _cancel_comment()
-            did_cancel = True
+            return _cancel_comment()
         if _message_state != "idle":
             _cancel_message_flow()
             did_cancel = True
         if _upload_state != "idle":
             _upload_state = "idle"
+            did_cancel = True
+        if _reel_share_state not in ("idle", "completed", "cancelled", "failed"):
+            _reel_share_state = "cancelled"
+            _reel_share_data = {
+                "platform": "", "reel_id": "", "reel_url": "", "recipients": [],
+                "selected_recipient": None, "started_at": 0.0, "last_send_key": _reel_share_data.get("last_send_key", ""),
+            }
             did_cancel = True
         if _pending_social_confirm is not None:
             _pending_social_confirm = None
@@ -2081,6 +2413,286 @@ def handle_social_media_command(
             return True, "Cancelled the pending social media action."
         return True, "There is no pending social media action to cancel."
 
+    # Close platform command if routed directly to social_media
+    m_close_plat = re.match(r"^(?:please\s+)?(?:close|exit)\s+(facebook|fb|instagram|insta|tiktok)(?:\s+completely)?$", text)
+    if m_close_plat:
+        close_p = _canonical(m_close_plat.group(1))
+        if _post_draft_data.get("platform") in ("", close_p):
+            _post_draft_state = "idle"
+            _post_draft_data = {"platform": "", "content": ""}
+        if _pending_social_confirm and _pending_social_confirm.get("platform") == close_p:
+            _pending_social_confirm = None
+        if SOCIAL_STATE_MANAGER.active_platform == close_p:
+            SOCIAL_STATE_MANAGER.set_active_platform("")
+        return True, f"Ended the {close_p.title()} session and cleared pending tasks."
+
+    # ---------------------------------------------------------
+    # PLATFORM IDENTIFICATION FOR MESSAGING (IDENTIFYING_PLATFORM)
+    # ---------------------------------------------------------
+    if _msg_platform_pending.get("active"):
+        if time.time() - float(_msg_platform_pending.get("started_at") or 0) > 180:
+            _msg_platform_pending = {"active": False, "recipient": "", "content": "", "started_at": 0.0}
+        elif text in {"cancel", "cancel message", "don't send", "dont send", "stop", "forget it", "no"}:
+            _msg_platform_pending = {"active": False, "recipient": "", "content": "", "started_at": 0.0}
+            return True, "Message cancelled. Nothing was sent."
+        else:
+            chosen_msg_plat = _find_platform(text) or ("whatsapp" if "whatsapp" in text else "")
+            if chosen_msg_plat in {"whatsapp", "facebook", "instagram", "tiktok"}:
+                pending_rec = _msg_platform_pending.get("recipient", "")
+                pending_content = _msg_platform_pending.get("content", "")
+                _msg_platform_pending = {"active": False, "recipient": "", "content": "", "started_at": 0.0}
+                if chosen_msg_plat == "whatsapp":
+                    try:
+                        from backend.browser_modules.web_whatsapp import WHATSAPP_DIALOGUE_MANAGER
+                        from backend.intent_engine import GLOBAL_CONTEXT
+                        from backend.service_manager import SERVICE_MANAGER, SERVICE_WHATSAPP
+                        GLOBAL_CONTEXT.set_active_platform("whatsapp")
+                        SERVICE_MANAGER.switch_service(SERVICE_WHATSAPP, reason="User selected WhatsApp messaging")
+                        if pending_rec and pending_content:
+                            return WHATSAPP_DIALOGUE_MANAGER.handle_user_input(f"send message to {pending_rec} saying {pending_content}")
+                        if pending_rec:
+                            return WHATSAPP_DIALOGUE_MANAGER.handle_user_input(f"send message to {pending_rec}")
+                        return WHATSAPP_DIALOGUE_MANAGER.handle_user_input("open whatsapp")
+                    except Exception as wa_err:
+                        return False, f"Could not open WhatsApp messaging: {wa_err}"
+                return _begin_message_flow(chosen_msg_plat, pending_rec)
+            return True, "Which platform would you like to use: WhatsApp, Facebook, Instagram, or TikTok?"
+
+    # ---------------------------------------------------------
+    # ACTIVE REEL SHARE WORKFLOW TURN
+    # ---------------------------------------------------------
+    # Expire stale sharing sessions (> 180 seconds)
+    if _reel_share_state not in ("idle", "completed", "cancelled", "failed"):
+        if (
+            _reel_share_lifecycle_state not in {"RECIPIENT_SELECTED", "AWAITING_SEND_CONFIRMATION", "SENDING", "VERIFYING_DELIVERY", "SHARE_UNVERIFIED"}
+            and time.time() - float(_reel_share_data.get("started_at") or 0) > 600
+        ):
+            _reel_share_state = "idle"
+            _reel_share_lifecycle_state = "SHARE_IDLE"
+
+    _norm_social_cmd = re.sub(r"[^\w\s']", " ", text).strip()
+    _norm_social_cmd = re.sub(r"\s+", " ", _norm_social_cmd)
+
+    _CANCEL_ALL_15 = {
+        "no", "cancel", "cancel it", "cancel this", "cancel the message", "cancel message",
+        "cancel the comment", "cancel comment", "cancel my comment", "cancel sharing", "cancel share",
+        "cancel sending", "don't send it", "dont send it", "don't send", "dont send", "do not send",
+        "stop sending", "abort", "discard it", "discard", "forget this", "forget it",
+        "never mind", "i changed my mind", "no cancel it", "no don't publish", "no dont publish",
+        "don't post that", "dont post that", "cancel my request", "stop this task",
+    }
+    _CLOSE_COMMENT_BOX_15 = {
+        "close comment box", "close the comment box", "close the comment section",
+        "close comments", "close the comments", "exit comments", "exit comment box",
+        "hide comments", "hide the comment box", "go back from comments",
+        "leave the comment section", "finish commenting", "i'm done commenting", "im done commenting",
+        "close this comment window", "dismiss comments", "return to the video", "done with comments",
+    }
+
+    if _reel_share_state not in ("idle", "completed", "cancelled", "failed"):
+        # Allow starting a brand-new explicit share request or switching to an unrelated task (e.g. "open message box", "open comment box", "next video")
+        is_new_share_req = bool(re.search(
+            r"\b(?:share|send)\s+(?:this|the\s+current|current|the)?\s*(?:facebook|instagram|tiktok)?\s*(?:reel|video|post)\b",
+            text,
+        )) and not (
+            _reel_share_state == "awaiting_send_confirmation"
+            and _norm_social_cmd in {"send the video", "send this video", "send video", "send the reel", "share this"}
+        )
+        is_share_task_switch = (
+            text in _CLOSE_COMMENT_BOX_15
+            or text in {
+                "open comment box", "open the comment box", "open comments", "comment on this",
+                "open message box", "open the message box", "open messenger", "open my messages",
+                "next video", "previous video", "next reel", "previous reel",
+                "open profile", "open the profile", "open my profile", "go to my profile",
+                "open notifications", "check notifications", "read notifications", "show my notifications",
+                "what are my latest notifications", "check my facebook alerts",
+                "go to homepage", "go to facebook homepage", "open facebook home", "return to facebook home",
+                "show my facebook feed", "go back to facebook homepage",
+                "scroll down", "scroll up",
+                "create a post", "create post",
+                "read my previous post", "check my previous post", "read my latest post",
+                "what did i post last", "show my recent posts",
+            }
+            or bool(re.match(r"^(?:open|go to|return to|go back to|switch to|search|check|read|show|view)\s+", text))
+        )
+        if is_share_task_switch:
+            # Safely clear/cancel the pending share so it never hijacks the new task or reuses the old recipient
+            _reel_share_state = "cancelled"
+            _reel_share_lifecycle_state = "SHARE_CANCELLED"
+            _reel_share_data["selected_recipient"] = None
+            _reel_share_data["recipients"] = []
+            _reel_share_data["reel_id"] = ""
+            _reel_share_data["reel_url"] = ""
+        elif not is_new_share_req:
+            if _norm_social_cmd in _CANCEL_ALL_15 or text in {"keep it unsent", "stop"}:
+                plat_c = _reel_share_data.get("platform") or _resolve_plat() or "facebook"
+                _reel_share_state = "cancelled"
+                _reel_share_lifecycle_state = "SHARE_CANCELLED"
+                _reel_share_data["selected_recipient"] = None
+                _reel_share_data["recipients"] = []
+                try:
+                    get_adapter(plat_c)._run_dom_social("close", {})
+                except Exception:
+                    pass
+                print(f"[FACEBOOK][SHARE] Cancelled sharing on {plat_c}")
+                return True, "Cancelled sharing. No video was sent."
+
+            if _reel_share_state == "sending":
+                return True, "Your video is currently being sent. Please wait a moment."
+
+            if _reel_share_state == "awaiting_send_confirmation":
+                rec = _reel_share_data.get("selected_recipient") or {}
+                plat = _reel_share_data.get("platform") or _resolve_plat() or "facebook"
+                norm_send = _norm_social_cmd
+                # Cross-task confirmation isolation: never let message/comment/post commands send a Reel
+                if norm_send in {
+                    "send message", "send the message", "send this message", "send the message now",
+                    "send comment", "send the comment", "send my comment", "post comment", "post my comment",
+                    "submit comment", "submit the comment", "publish it", "publish post", "publish the post",
+                }:
+                    return True, (
+                        f"You are currently sharing a video to {rec.get('name', 'your friend')}, not sending a message or comment. "
+                        "Say 'send this video' to share it, or 'cancel sharing' to cancel."
+                    )
+                if _reel_share_lifecycle_state == "RECIPIENT_SELECTED" and norm_send in {"yes", "yeah", "yep", "sure", "confirm"}:
+                    ok_chk, chk_res = get_adapter(plat)._run_dom_social(
+                        "share_select_and_send",
+                        {
+                            "platform": plat,
+                            "recipient_name": rec.get("name", ""),
+                            "recipient_index": rec.get("index", 1),
+                            "reel_id": _reel_share_data.get("reel_id", ""),
+                            "reel_url": _reel_share_data.get("reel_url", ""),
+                            "check_only": True,
+                        },
+                    )
+                    if chk_res.get("send_disabled") or not ok_chk:
+                        _reel_share_state = "awaiting_send_confirmation"
+                        _reel_share_lifecycle_state = "RECIPIENT_SELECTED"
+                        return False, (
+                            f"Selected '{rec.get('name', '')}', but the Send button is not enabled. "
+                            "Say 'send it' to check again once ready, or 'cancel sharing' to abort."
+                        )
+                    _reel_share_lifecycle_state = "AWAITING_SEND_CONFIRMATION"
+                    return True, f"The video is ready to send to {rec.get('name', '')}. Should I send it?"
+
+                is_send_confirm = norm_send in {
+                    "yes", "yes please", "send", "send it", "send now", "send it now",
+                    "go ahead", "go ahead and send", "share it", "share it now",
+                    "send the video", "send this video", "yes send it", "confirm and send",
+                    "i'm ready send it", "im ready send it", "submit it", "submit now",
+                    "please send", "do it", "okay send", "ok send", "send to this person",
+                    "send the reel", "share this", "send video", "confirm", "confirm sending",
+                }
+                if is_send_confirm:
+                    print(f"[FACEBOOK][SHARE] User confirmation received for recipient={rec.get('name', '')!r}")
+                    send_key = f"{plat}|{_reel_share_data.get('reel_id') or _reel_share_data.get('reel_url')}|{rec.get('name')}"
+                    if _reel_share_data.get("last_send_key") == send_key and send_key:
+                        return True, f"Already sent this {plat.title()} Reel to {rec.get('name', 'your friend')}."
+                    _reel_share_state = "sending"
+                    _reel_share_lifecycle_state = "SENDING"
+                    print(f"[FACEBOOK][SHARE] Send action performed for recipient={rec.get('name', '')!r}")
+                    ok_send, send_res = get_adapter(plat)._run_dom_social(
+                        "share_select_and_send",
+                        {
+                            "platform": plat,
+                            "recipient_name": rec.get("name", ""),
+                            "recipient_index": rec.get("index", 1),
+                            "reel_id": _reel_share_data.get("reel_id", ""),
+                            "reel_url": _reel_share_data.get("reel_url", ""),
+                        },
+                    )
+                    print(f"[FACEBOOK][SHARE] Delivery verification result success={ok_send} verified={bool(send_res.get('state_verified'))}")
+                    if ok_send and send_res.get("state_verified"):
+                        _reel_share_lifecycle_state = "VERIFYING_DELIVERY"
+                        rec_name = rec.get("name", "")
+                        if plat == "facebook":
+                            try:
+                                _open("facebook", "https://www.facebook.com/messages/t/")
+                                time.sleep(2.5)
+                            except Exception:
+                                pass
+                            ok_conv, conv_res = get_adapter(plat)._run_dom_social(
+                                "share_verify_in_conversation",
+                                {
+                                    "platform": plat,
+                                    "recipient_name": rec_name,
+                                    "reel_id": _reel_share_data.get("reel_id", ""),
+                                    "reel_url": _reel_share_data.get("reel_url", ""),
+                                },
+                            )
+                            if ok_conv and conv_res.get("state_verified"):
+                                _reel_share_state = "completed"
+                                _reel_share_lifecycle_state = "SHARE_SENT"
+                                _reel_share_data["last_send_key"] = send_key
+                                return True, f"Your video has been sent successfully to {rec_name}. I have verified it in your Messenger conversation."
+                            _reel_share_state = "awaiting_send_confirmation"
+                            _reel_share_lifecycle_state = "SHARE_UNVERIFIED"
+                            return False, (
+                                f"I clicked Send for {rec_name}, and inspected Messenger, "
+                                "but could not confirm the shared Reel appeared in the conversation yet."
+                            )
+                        _reel_share_state = "completed"
+                        _reel_share_lifecycle_state = "SHARE_SENT"
+                        _reel_share_data["last_send_key"] = send_key
+                        return True, send_res.get("message") or f"Sent the {plat.title()} Reel to {rec_name}."
+                    if send_res.get("send_disabled") or "not enabled" in str(send_res.get("message", "")).lower():
+                        _reel_share_state = "awaiting_send_confirmation"
+                        _reel_share_lifecycle_state = "RECIPIENT_SELECTED"
+                        return False, (
+                            f"Selected '{rec.get('name', '')}', but the Send button is not enabled. "
+                            "Say 'send it' to try again once ready, or 'cancel sharing' to abort."
+                        )
+                    _reel_share_state = "awaiting_send_confirmation"
+                    _reel_share_lifecycle_state = "SHARE_UNVERIFIED"
+                    return False, send_res.get("message") or f"Attempted to send to {rec.get('name')}, but could not verify delivery on {plat.title()}."
+                return True, f"Please say 'send it' to send this video to {rec.get('name', 'the selected friend')}, or 'cancel sharing' to abort."
+
+            if _reel_share_state == "awaiting_recipient":
+                # Guard: never allow ordinary video commands to become recipient names
+                is_ordinary_video_cmd = text in {
+                    "play", "pause", "stop", "mute", "unmute", "next video", "previous video",
+                    "like", "like video", "unlike", "play video", "pause video", "mute video", "unmute video",
+                }
+                if is_ordinary_video_cmd:
+                    return True, "We are currently selecting a friend to share this Reel with. Please say a number (1 to 3), a friend's name, or 'cancel sharing'."
+
+                recipients = _reel_share_data.get("recipients") or []
+                chosen = None
+
+                # Match by number ("send to 1", "send to number 2", "select the second person")
+                ord_map = {"1": 1, "one": 1, "first": 1, "1st": 1, "2": 2, "two": 2, "second": 2, "2nd": 2, "3": 3, "three": 3, "third": 3, "3rd": 3}
+                m_num = re.search(r"\b(?:number\s+)?(first|second|third|1st|2nd|3rd|one|two|three|\d+)\b", text)
+                if m_num:
+                    tok = m_num.group(1)
+                    num = ord_map.get(tok, int(tok) if tok.isdigit() else 0)
+                    if num < 1 or num > len(recipients):
+                        return False, f"Invalid recipient number {num}. Please choose between 1 and {len(recipients)}, or say a contact's name."
+                    chosen = recipients[num - 1]
+                else:
+                    cand_name = re.sub(
+                        r"^(?:i\s+want\s+to\s+send\s+(?:it\s+)?to|send\s+(?:it\s+)?to|share\s+(?:it\s+)?with|select|choose)\s+",
+                        "",
+                        text,
+                    ).strip()
+                    exact_matches = [r for r in recipients if r["name"].lower() == cand_name]
+                    partial_matches = exact_matches or [r for r in recipients if cand_name and cand_name in r["name"].lower()]
+                    if len(partial_matches) > 1:
+                        nums = " and ".join(f"Number {r['index']}" for r in partial_matches)
+                        return True, f"I found multiple contacts named {partial_matches[0]['name']} ({nums}). Which number would you like to select?"
+                    if len(partial_matches) == 1:
+                        chosen = partial_matches[0]
+                    else:
+                        avail = ", ".join(f"Number {r['index']} {r['name']}" for r in recipients)
+                        return False, f"I couldn't find '{cand_name}' in the suggested recipients. Available options are: {avail}."
+
+                _reel_share_data["selected_recipient"] = chosen
+                _reel_share_state = "awaiting_send_confirmation"
+                _reel_share_lifecycle_state = "RECIPIENT_SELECTED"
+                print(f"[FACEBOOK][SHARE] Selected recipient={chosen['name']!r}")
+                return True, f"Would you like me to send this video to {chosen['name']}?"
+
     # ---------------------------------------------------------
     # ACTIVE UPLOAD WORKFLOW TURN
     # ---------------------------------------------------------
@@ -2088,29 +2700,373 @@ def handle_social_media_command(
         return _handle_upload_turn(text, raw_command)
 
     # ---------------------------------------------------------
-    # COMMENT WORKFLOW
+    # ACTIVE POST DRAFT WORKFLOW TURN (Platform-isolated; never captures new post / nav / playback commands)
     # ---------------------------------------------------------
+    _draft_plat = _post_draft_data.get("platform") or ""
+    _explicit_cmd_plat = _find_platform(text)
+    _cur_site_canon = _canonical(current_site)
+    _is_new_post_start = bool(re.search(
+        r"\b(?:write|create|make|compose|draft)\s+(?:a|an|one|new|some)?\s*post\b|\b(?:i\s+want\s+to\s+(?:write|create|make|compose\s+a\s+)?post(?:\s+this)?)\b",
+        text,
+    ))
+    _is_media_or_nav_cmd = bool(re.match(
+        r"^(?:please\s+)?(?:open|go\s+to|switch\s+to|launch|visit|play|pause|stop|resume|mute|unmute|next|previous|prev|skip|like|unlike|close|exit|quit|search)\b",
+        text,
+    )) or bool(re.match(
+        r"^(?:facebook|fb|instagram|insta|tiktok|youtube)\s+(?:open|launch|go\s+to)\b",
+        text,
+    )) or text in {"sound on", "sound off", "next video", "previous video", "open video", "open reels", "watch video"}
 
-    if text in {
+    _is_dictation_stop = (
+        _post_draft_state == "awaiting_content"
+        and bool(_post_draft_data.get("dictating") or _post_draft_data.get("composer_open"))
+        and (
+            text in {
+                "stop", "stop dictating", "stop speaking", "stop listening",
+                "done", "i'm done", "im done", "i am done",
+                "finish", "finished", "i'm finished", "im finished", "i am finished",
+                "that's all", "thats all", "all done",
+                "ok stop and posted", "stop and post", "stop and posted",
+            }
+        )
+    )
+    _draft_isolated_for_this_turn = (
+        _post_draft_state != "idle"
+        and not _is_new_post_start
+        and (not _is_media_or_nav_cmd or _is_dictation_stop)
+        and (not _explicit_cmd_plat or _explicit_cmd_plat == _draft_plat)
+        and (not _cur_site_canon or not _draft_plat or _cur_site_canon == _draft_plat)
+    )
+
+    if _draft_isolated_for_this_turn:
+        if _post_draft_state == "awaiting_platform":
+            chosen_p = _find_platform(text) or _resolve_plat()
+            if not chosen_p:
+                return True, "Please say which platform you want to post on: Facebook, Instagram, or TikTok."
+            _post_draft_data["platform"] = chosen_p
+            _set_post_state("awaiting_content", "COLLECTING_CONTENT")
+            return True, f"Sure, let's create a {chosen_p.title()} post. What topic or content would you like to post?"
+
+        if _post_draft_state == "awaiting_content":
+            plat = _post_draft_data.get("platform") or _resolve_plat() or "facebook"
+            norm_ctl = re.sub(r"[^\w\s']", " ", text).strip()
+            norm_ctl = re.sub(r"\s+", " ", norm_ctl)
+
+            if _is_dictation_stop and norm_ctl in {"stop", "stop dictating", "stop speaking", "stop listening", "ok stop and posted", "stop and post", "stop and posted"}:
+                ok_fin, fin_msg = finalize_post_dictation_on_speech_end()
+                if ok_fin:
+                    return True, fin_msg
+                _post_draft_data["dictating"] = False
+                return True, f"Your {plat.title()} post draft is empty. What would you like to post, or say 'cancel' to discard?"
+
+            is_add_more_finish = (
+                norm_ctl in {
+                    "no", "no no", "no no no", "nope", "nah",
+                    "no thanks", "no thank you",
+                    "no that's all", "no thats all", "that's all", "thats all",
+                    "no nothing else", "nothing else", "nothing more",
+                    "no more", "no no more",
+                    "no i don't want to add anything else", "no i dont want to add anything else",
+                    "i don't want to add anything else", "i dont want to add anything else",
+                    "don't want to add anything else", "dont want to add anything else",
+                    "i'm finished", "im finished", "i am finished", "finished", "finish",
+                    "i'm done", "im done", "i am done", "done", "all done",
+                    "stop adding", "no stop", "no stop it", "no stop it post",
+                    "that's enough", "thats enough", "enough",
+                    "i'm happy with it", "im happy with it", "happy with it",
+                    "ready to post", "i'm ready to post", "im ready to post",
+                    "ready to publish", "i'm ready to publish", "im ready to publish",
+                }
+                or bool(re.fullmatch(
+                    r"(?:no[\s,]*)+(?:thanks|thank you|nothing else|nothing more|no more|that'?s all|that'?s enough|i'?m finished|i'?m done|stop(?:\s+it)?(?:\s+post)?|i\s+don'?t\s+want\s+to\s+add\s+anything\s+else)?",
+                    norm_ctl,
+                ))
+            )
+            if is_add_more_finish:
+                cur_txt = _get_live_composer_text(plat, (_post_draft_data.get("content") or "").strip())
+                if not cur_txt:
+                    _post_draft_data["dictating"] = False
+                    return True, f"Your {plat.title()} post draft is empty. What would you like to post, or say 'cancel' to discard?"
+                _post_draft_data["content"] = cur_txt
+                _post_draft_data["dictating"] = False
+                try:
+                    from backend.voice_service import SPEECH_COORDINATOR
+                    SPEECH_COORDINATOR.finalize_session()
+                except Exception:
+                    pass
+                _set_post_state("review", "AWAITING_PUBLISH_CONFIRMATION")
+                return True, f"Your draft is: \"{cur_txt}\". Would you like me to publish it, edit it, or cancel it?"
+
+            if text in {"review post", "read post", "read draft", "read my post"}:
+                cur_txt = _get_live_composer_text(plat, (_post_draft_data.get("content") or "").strip())
+                if not cur_txt:
+                    return True, f"Your {plat.title()} post draft is empty. What would you like to post?"
+                return True, f"Your current {plat.title()} post draft is:\n\"{cur_txt}\"\nKeep speaking, or say 'no' when you finish."
+
+            if text in {
+                "add another sentence", "change the content", "edit the post",
+                "edit post", "i want to add something", "continue editing",
+            }:
+                _post_draft_data["dictating"] = True
+                _set_post_state("awaiting_content", "DICTATING_POST")
+                return True, "Okay, go ahead and speak what you would like to add."
+
+            is_finish_or_publish_intent = (
+                norm_ctl in {
+                    "publish", "publish it", "publish post", "publish the post", "publish this post",
+                    "post it", "post this", "yes post it", "yes publish it",
+                    "im finished publish it", "i'm finished publish it",
+                    "yeah publish it", "yeah obvious it", "okay post it", "okay publish it",
+                }
+                or bool(re.fullmatch(r"(?:yes,?\s+)?(?:i'?m\s+finished,?\s+)?(?:post|publish)\s+(?:the\s+)?(?:creating|created|this|my|it)?\s*(?:post)?", norm_ctl))
+            )
+            if is_finish_or_publish_intent:
+                cur_txt = _get_live_composer_text(plat, (_post_draft_data.get("content") or "").strip())
+                if not cur_txt:
+                    return True, f"Your {plat.title()} post draft is empty. What would you like to post, or say 'cancel it' to discard?"
+                _post_draft_data["content"] = cur_txt
+                _post_draft_data["dictating"] = False
+                try:
+                    from backend.voice_service import SPEECH_COORDINATOR
+                    SPEECH_COORDINATOR.finalize_session()
+                except Exception:
+                    pass
+                _set_post_state("review", "AWAITING_PUBLISH_CONFIRMATION")
+                return True, (
+                    f"Your post is ready: \"{cur_txt}\". Would you like me to publish it?"
+                )
+
+            is_non_draft_cmd = bool(re.match(
+                r"^(?:please\s+)?(?:open|go\s+to|return\s+to|go\s+back\s+to|switch\s+to|launch|visit|play|pause|stop|resume|mute|unmute|next|previous|prev|skip|like|unlike|close|exit|quit|check|read|show|view)\b",
+                text,
+            )) or text in {"open the story", "open story", "open video", "watch video", "sound on", "sound off", "open comment box"}
+            if is_non_draft_cmd:
+                if _post_draft_data.get("content"):
+                    _post_draft_data["suspended_content"] = _post_draft_data.get("content", "")
+                _set_post_state("idle", "POST_IDLE")
+            else:
+                cleaned_content = re.sub(
+                    r"^(?:(?:hey|hi|hello)\s*,?\s*)?(?:i\s+want\s+to\s+(?:write|post|publish|say)\s+(?:this|that)?|write\s+(?:this|that)|post\s+(?:this|that)|the\s+post\s+is|content\s+is|topic\s+is|saying|say)\s*[:,-]?\s*",
+                    "",
+                    raw_command.strip(),
+                    flags=re.I,
+                ).strip()
+                content_text = cleaned_content or raw_command.strip()
+                if not content_text:
+                    return True, f"What would you like your {plat.title()} post to say?"
+
+                if _post_draft_data.get("dictating"):
+                    try:
+                        from backend.voice_service import SPEECH_COORDINATOR
+                        accepted, seg = SPEECH_COORDINATOR.handle_transcript_event(content_text, is_final=True)
+                        if not accepted:
+                            return True, f"Added to your {plat.title()} post: \"{_post_draft_data.get('content', '')}\". Keep speaking, or say 'no' when you finish."
+                    except Exception:
+                        seg = content_text.strip()
+                    existing = (_post_draft_data.get("content") or "").strip()
+                    updated_text = f"{existing} {seg}".strip() if existing else seg
+
+                    _post_draft_data["content"] = updated_text
+                    _post_draft_data["last_segment"] = seg
+                    _set_post_state("awaiting_content", "ADD_MORE_OR_FINISH")
+                    if plat == "facebook" and _post_draft_data.get("composer_open"):
+                        adapter = get_adapter(plat)
+                        ok_type, type_res = adapter._run_dom_social("compose_post", {"content": updated_text, "publish": False})
+                        if not ok_type:
+                            return False, type_res.get("message") or "Could not update the visible Facebook post composer."
+                    return True, "Your post content has been added. Would you like to add anything else?"
+
+                _post_draft_data["content"] = content_text
+                _set_post_state("review", "AWAITING_PUBLISH_CONFIRMATION")
+                return True, (
+                    f"Your {plat.title()} post draft is: \"{content_text}\". "
+                    "Would you like me to publish it, edit it, or cancel it?"
+                )
+
+        if _post_draft_state == "publishing":
+            return True, "Your post is currently being published. Please wait a moment."
+
+        if _post_draft_state == "review":
+            plat = _post_draft_data.get("platform") or _resolve_plat() or "facebook"
+            norm_rev = re.sub(r"[^\w\s']", " ", text).strip()
+            norm_rev = re.sub(r"\s+", " ", norm_rev)
+            if text in {"review post", "read post", "read draft", "read my post"}:
+                return True, (
+                    f"Your draft is: \"{_post_draft_data.get('content', '')}\". "
+                    "Would you like me to publish it, edit it, or cancel it?"
+                )
+            if norm_rev in {
+                "edit", "edit it", "edit post", "edit the post", "change post", "change the post",
+                "add another sentence", "change the content", "i want to add something", "continue editing",
+            }:
+                _post_draft_data["dictating"] = bool(_post_draft_data.get("composer_open"))
+                _set_post_state("awaiting_content", "EDITING_POST")
+                return True, "Okay, what would you like to add or change in your post?"
+
+            if norm_rev in {"keep it as a draft", "keep as draft", "keep draft", "save as draft", "not now"}:
+                _set_post_state("idle", "IDLE")
+                return True, "Okay, I have kept your post as a draft without publishing it."
+
+            if norm_rev in {"no", "nope", "no thanks", "don't publish", "dont publish", "don't post", "dont post", "don't post it", "dont post it", "cancel", "cancel the post", "cancel it"}:
+                was_composer_open = bool(_post_draft_data.get("composer_open"))
+                _set_post_state("idle", "POST_CANCELLED")
+                _post_draft_data = {"platform": "", "content": ""}
+                if plat == "facebook" and was_composer_open:
+                    dom = _browser_dom()
+                    if dom is not None and hasattr(dom, "social_action"):
+                        try:
+                            dom.social_action("facebook", "close_composer", {})
+                        except Exception:
+                            pass
+                return True, f"{plat.title()} post discarded. What else would you like to do on {plat.title()}?"
+
+            is_explicit_publish = norm_rev in {
+                "publish", "publish it", "publish now", "publish post", "publish the post", "publish this post",
+                "post", "post it", "post this", "post it now",
+                "okay post it", "ok post it", "okay publish it", "ok publish it",
+                "yes publish", "yes publish it", "yes post it",
+                "go ahead and publish", "go ahead publish", "go ahead and post", "go ahead post",
+                "i'm ready to publish", "im ready to publish", "ready to publish",
+                "i'm ready post it", "im ready post it", "i'm ready to post", "im ready to post",
+                "posted", "okay posted it", "ok posted it", "posted it",
+                "yeah post it", "yeah publish it",
+                "share it", "share it now", "put it up", "make it public", "send it live",
+                "confirm post", "confirm", "yes do it", "yes, do it", "do it", "yes", "go ahead",
+                "i'm finished publish it", "im finished publish it",
+            }
+            if is_explicit_publish:
+                content_text = _get_live_composer_text(plat, _post_draft_data.get("content", "").strip())
+                if not content_text:
+                    _set_post_state("awaiting_content", "WAITING_FOR_POST_CONTENT")
+                    return True, f"Your {plat.title()} post draft is empty. What would you like to post?"
+                _set_post_state("publishing", "PUBLISHING_POST")
+                adapter = get_adapter(plat)
+                ok_pub, pub_res = adapter._run_dom_social("compose_post", {"content": content_text, "publish": True})
+                if ok_pub and pub_res.get("state_verified", True):
+                    _set_post_state("idle", "POST_PUBLISHED")
+                    _post_draft_data = {"platform": "", "content": ""}
+                    SOCIAL_STATE_MANAGER.set_active_platform(plat)
+                    try:
+                        from backend.intent_engine import GLOBAL_CONTEXT
+                    except ImportError:
+                        from intent_engine import GLOBAL_CONTEXT
+                    GLOBAL_CONTEXT.set_active_platform(plat)
+                    return True, f"Your {plat.title()} post has been published successfully. What else would you like me to do on {plat.title()}?"
+                _set_post_state("review", "PUBLISH_FAILED")
+                return False, pub_res.get("message") or "I clicked Post, but I couldn't confirm whether Facebook finished publishing."
+            return True, (
+                f"Your {plat.title()} post draft is: \"{_post_draft_data.get('content', '')}\". "
+                "Would you like me to publish it, edit it, or cancel it?"
+            )
+
+    # ---------------------------------------------------------
+    # COMMENT WORKFLOW (Strict Command Priority Before Draft Capture)
+    # ---------------------------------------------------------
+    _comment_dedup = re.sub(r"\b(\w+)(?:\s+\1\b)+", r"\1", text)
+    _comment_norm = _norm_social_cmd
+
+    if _comment_state != "idle" and _comment_norm in {
+        "open message box", "open the message box", "open messenger", "open my messages",
+        "go to homepage", "go to facebook homepage", "open facebook home", "return to facebook home",
+        "show my facebook feed", "go back to facebook homepage",
+        "open profile", "open the profile", "open my profile", "go to my profile",
+        "check notifications", "open notifications", "read notifications", "show my notifications",
+        "what are my latest notifications", "check my facebook alerts",
+        "open reels", "open facebook reels",
+    }:
+        _comment_draft = ""
+        _comment_platform = ""
+        _comment_reply_index = None
+        _set_comment_state("idle", "COMMENT_IDLE")
+
+    if _comment_state != "idle" and _comment_norm in {
+        "send message", "send the message", "send this message", "send the message now",
+        "send the video", "send this video", "publish post", "publish the post",
+    }:
+        return True, (
+            "You currently have an active comment draft, not a message or video share. "
+            "Say 'send comment' to submit your comment, or 'cancel comment' to discard it."
+        )
+
+    if _comment_dedup in {
         "cancel comment",
         "cancel the comment",
         "cancel my comment",
         "discard comment",
+        "discard the comment",
         "cancel commenting",
-    }:
+    } or (_comment_state != "idle" and _post_draft_state == "idle" and _reel_share_state in ("idle", "completed", "cancelled", "failed") and (_comment_dedup in _CANCEL_ALL_15 or _comment_norm in _CANCEL_ALL_15)):
+        if _comment_lifecycle_state == "COMMENT_SUBMITTED":
+            return True, "That comment was already submitted to Facebook. Cancelling here does not delete an already-published Facebook comment."
         if _comment_state != "idle":
             return _cancel_comment()
 
         return True, "There is no comment draft to cancel."
 
-    if text in {
+    if _comment_state != "idle" and _comment_dedup in {"keep it as a draft", "keep as draft", "keep draft"}:
+        _set_comment_state("awaiting_text", "COMMENT_DRAFT")
+        return True, f"Okay, I have kept your comment as an unsent draft: \"{_comment_draft}\"."
+
+    if _comment_dedup in {
         "send comment",
         "post comment",
         "submit comment",
         "send the comment",
         "post the comment",
-    } or (_comment_state == "draft_ready" and text in {"yes", "yeah", "yep", "sure", "post it", "confirm"}):
+        "submit the comment",
+        "confirm comment",
+        "send my comment",
+        "post my comment",
+    } or (_comment_state != "idle" and _comment_norm in {
+        "send it", "send", "send now", "send it now",
+        "submit it", "submit now", "go ahead and send",
+        "i'm ready send it", "im ready send it", "yes send it",
+        "confirm and send", "post it",
+    }) or (_comment_state == "draft_ready" and _comment_norm in {
+        "yes", "yeah", "yep", "sure", "post it", "confirm",
+        "yes send it", "yes post it", "yes submit it", "yes please", "go ahead",
+        "okay send it", "ok send it", "okay post it", "ok post it",
+        "do it", "send it now", "post it now", "retry",
+    }):
         return _send_comment()
+
+    if _comment_lifecycle_state == "COMMENT_SUBMISSION_UNVERIFIED" and _comment_dedup in {"check again", "verify comment", "check comment"}:
+        dom = _browser_dom()
+        if dom is not None and hasattr(dom, "social_action") and _comment_draft:
+            v_res = dom.social_action(_comment_platform or "facebook", "verify_comment", {"text": _comment_draft})
+            if v_res.get("success") and v_res.get("state_verified"):
+                prev = _comment_draft
+                _comment_draft = ""
+                _comment_platform = ""
+                _set_comment_state("idle", "COMMENT_SUBMITTED")
+                return True, f"Verified! Your comment (\"{prev}\") is visible in the thread."
+        return False, "I still could not find your comment in the thread. Would you like to retry or cancel it?"
+
+    if _comment_state == "draft_ready" and _comment_dedup in {
+        "edit comment", "change comment", "change the comment", "rewrite comment", "edit it", "change it",
+    }:
+        _comment_draft = ""
+        _set_comment_state("awaiting_text", "COMMENT_EDITING")
+        return True, "Okay, what would you like your comment to say?"
+
+    if _norm_social_cmd in _CLOSE_COMMENT_BOX_15 or text in _CLOSE_COMMENT_BOX_15:
+        plat_c = _comment_platform or _resolve_plat() or "facebook"
+        dom = _browser_dom()
+        closed_ok = True
+        if dom is not None and hasattr(dom, "social_action"):
+            try:
+                res_c = dom.social_action(plat_c, "close_comments", {})
+                if isinstance(res_c, dict) and res_c.get("success") is False:
+                    closed_ok = False
+            except Exception:
+                pass
+        _comment_draft = ""
+        _comment_platform = ""
+        _comment_reply_index = None
+        _set_comment_state("idle", "IDLE")
+        if not closed_ok:
+            return False, "I could not verify that the comment box is closed."
+        return True, "The comment box is closed. What would you like to do next?"
 
     if text in {
         "suggest a comment",
@@ -2120,32 +3076,61 @@ def handle_social_media_command(
     }:
         return _suggest_comment()
 
+    m_write_comment = re.match(
+        r"^(?:please\s+)?(?:write|add|type|leave)\s+(?:a\s+)?comment(?:\s+(?:saying|that\s+says))?\s+(.+)$",
+        raw_command.strip(),
+        flags=re.I,
+    )
+    if m_write_comment and not re.match(r"^(?:write|add|type|leave)\s+(?:a\s+)?comment\s+(?:on|to)\b", text):
+        if not _comment_platform:
+            _comment_platform = _resolve_plat() or "facebook"
+        _comment_draft = ""
+        return _type_comment(m_write_comment.group(1).strip())
+
     if _comment_state in {"awaiting_text", "draft_ready"}:
 
         video_control_phrases = {
             "close video", "close the video", "exit video", "back to feed",
             "close player", "exit player", "close reels",
-            "play", "play video", "resume", "resume video",
-            "pause", "pause video", "stop video",
-            "mute", "mute video", "unmute", "unmute video",
-            "next", "next video", "previous", "previous video",
-            "like", "like video", "unlike", "unlike video",
+            "play", "play video", "play the video", "resume", "resume video", "resume the video",
+            "pause", "pause video", "pause the video", "stop video", "stop the video",
+            "mute", "mute video", "mute the video", "unmute", "unmute video", "unmute the video",
+            "sound on", "sound off", "turn sound on", "turn sound off", "turn on sound", "turn off sound",
+            "next", "next video", "next reel", "previous", "previous video", "previous reel",
+            "like", "like video", "like the video", "like this video", "like this", "like post", "like the post",
+            "unlike", "unlike video", "unlike the video", "unlike this video", "check like status", "like status",
+            "open comment box", "open the comment box", "open comments", "comment on this", "comment on this video", "comment on this post",
             "read comments", "read the comments", "what are people saying",
             "read the caption", "read the hashtags",
+            "create a post", "create post", "write a post", "write one post",
+            "share this video", "share this video in message box", "share in message box", "share video",
+            "open message box", "open the message box", "open profile", "open the profile",
+            "open notifications", "open my notifications", "scroll down", "scroll up",
+            "read a visible post", "read the next post", "read the previous post",
         }
         command_intent = (
             text in video_control_phrases
+            or text in {"yes", "no", "posted", "confirm", "go ahead", "do it", "send it", "post it"}
+            or bool(re.search(r"\b(?:like|unlike)\s+(?:this|the)?\s*(?:video|reel|post|one)\b", text))
+            or bool(re.search(r"\b(?:pause|play|resume|mute|unmute)\s+(?:this|the)?\s*(?:video|reel)\b", text))
+            or bool(re.search(r"\b(?:next|previous|prev)\s+(?:video|reel|short|one)\b", text))
+            or bool(re.search(r"\b(?:open|show|view)\s+(?:the\s+)?(?:comment\s+box|comments?)\b", text))
+            or bool(re.search(r"\b(?:share|send)\s+(?:this|the\s+current|current|the)?\s*(?:facebook|instagram|tiktok)?\s*(?:reel|video|post)\b", text))
             or text.startswith((
                 "open ",
                 "show ",
                 "go to ",
                 "visit ",
                 "launch ",
+                "switch to ",
                 "search ",
                 "find ",
                 "look up ",
                 "close ",
                 "exit ",
+                "share ",
+                "scroll ",
+                "read ",
             ))
             or bool(re.search(
                 r"\b(?:stop|disable|turn off|cancel)\s+"
@@ -2164,10 +3149,19 @@ def handle_social_media_command(
         )
 
         if not command_intent:
+            if _comment_state == "draft_ready":
+                # Preserve approved draft in COMMENT_REVIEW; never append ordinary text to it!
+                return True, (
+                    f"Your comment is still: {_comment_draft}. "
+                    "Say 'send comment' or 'yes' to submit it, 'edit comment' to change it, or 'cancel comment' to discard."
+                )
             return _type_comment(command)
-        else:
-            _comment_state = "idle"
+        # Only clear comment state on platform switch or closing the platform;
+        # keep comment box state intact when executing in-page video actions like "like the video".
+        if _find_platform(text) or text.startswith(("close ", "exit ")):
             _comment_draft = ""
+            _comment_platform = ""
+            _set_comment_state("idle", "IDLE")
 
     # ---------------------------------------------------------
     # MESSAGE WORKFLOW (ESCAPE HATCH FOR NON-MESSAGE COMMANDS)
@@ -2190,41 +3184,133 @@ def handle_social_media_command(
             _message_recipient_confirmed = False
 
     if text in {
+        "show my recent conversations", "show recent conversations",
+        "read my recent conversations", "read recent conversations",
+        "list my recent conversations", "list recent conversations",
+        "check my recent conversations",
+    }:
+        plat_rc = _message_platform or _resolve_plat() or "facebook"
+        return _list_recent_conversations(plat_rc)
+
+    if text in {
         "cancel message",
         "cancel messaging",
         "cancel draft",
         "discard message",
-    }:
+        "discard it",
+        "don't send",
+        "dont send",
+        "don't send it",
+        "dont send it",
+        "forget it",
+    } or (_message_state == "draft_ready" and text in {"no", "no thanks", "nope"}):
         if _message_state != "idle":
             return _cancel_message_flow()
 
         return False, ""
 
-    if text in {
+    if _message_state != "idle":
+        if text in {"which platform am i using", "what platform am i using"}:
+            return True, f"You are currently messaging on {_message_platform.title()}."
+        if text in {"change the recipient", "change recipient"}:
+            _message_recipient = ""
+            _message_recipient_confirmed = False
+            _message_state = "awaiting_recipient"
+            return True, f"Okay. Who would you like to send this message to on {_message_platform.title()}?"
+        if text in {"change the message", "change message", "edit message", "edit the message", "start again"}:
+            _message_draft_parts = []
+            _message_state = "awaiting_text"
+            return True, "Okay. What new message would you like to send?"
+        if text in {"add something", "add more"}:
+            _message_state = "awaiting_text"
+            return True, "Okay, go ahead and speak what you would like to add."
+        if text in {"remove that sentence", "remove last sentence"} and _message_draft_parts:
+            _message_draft_parts.pop()
+            _message_state = "awaiting_text" if not _message_draft_parts else "draft_ready"
+            rem = " ".join(_message_draft_parts).strip()
+            return True, (f"Removed the last part. Your message is now: {rem}. Do you want me to send it?" if rem else "Removed it. What would you like to send?")
+        if text in {"keep it as a draft", "keep as draft", "keep draft"}:
+            return True, f"Okay, I have kept your message to {_message_recipient or 'the recipient'} as an unsent draft."
+        if text in {"read the message before sending", "read the message", "read my message"}:
+            combined_preview = " ".join(p for p in _message_draft_parts if p).strip()
+            if not combined_preview:
+                return True, "No message text has been drafted yet."
+            return True, f"Your draft to {_message_recipient or 'the recipient'} on {_message_platform.title()} is: '{combined_preview}'. Should I send it?"
+        if text in {"start a new message", "new message"}:
+            _cancel_message_flow()
+            return True, "Started a fresh message. Which platform and recipient would you like to use?"
+
+    if _message_state != "idle" and _norm_social_cmd in {
+        "send comment", "send the comment", "send my comment", "post comment", "post my comment",
+        "submit comment", "submit the comment", "send the video", "send this video",
+        "publish it", "publish post", "publish the post",
+    }:
+        return True, (
+            f"You are currently messaging {_message_recipient or 'a recipient'} on {_message_platform.title()}, "
+            "not commenting or sharing a video. Say 'send the message' to send it, or 'cancel message' to discard."
+        )
+
+    if _message_state != "idle" and _norm_social_cmd in _CANCEL_ALL_15:
+        return _cancel_message_flow()
+
+    if _norm_social_cmd in {
         "send message",
         "send the message",
-        "send it",
         "send this message",
-    }:
+        "send the message now",
+        "send it",
+        "send",
+        "send now",
+        "send it now",
+        "submit it",
+        "submit now",
+        "go ahead and send",
+        "i'm ready send it",
+        "im ready send it",
+        "yes send it",
+        "confirm and send",
+        "confirm sending",
+        "go ahead",
+    } or (_message_state == "draft_ready" and _norm_social_cmd in {"yes", "yes please", "confirm", "yes that's correct", "yes thats correct", "okay send", "ok send", "do it"}):
         if _message_state != "idle":
             return _send_draft()
 
-        if text != "send it":
+        if _norm_social_cmd not in {"send it", "send", "send now", "submit it", "submit now", "yes", "confirm", "go ahead"}:
             return True, (
                 "There is no message draft ready to send."
             )
 
     if _message_state == "awaiting_recipient_choice":
 
+        if text in {"open messenger", "open facebook messages", "open message box", "open the message box", "open my messages", "i want to message someone"}:
+            return _begin_message_flow(_message_platform or "facebook")
+
         choice = re.fullmatch(
-            r"(?:select|choose|open|number)?\s*"
-            r"(?:number\s*)?([123])(?:st|nd|rd)?",
+            r"(?:send\s+(?:it\s+)?to|select|choose|open|number)?\s*"
+            r"(?:the\s+)?(?:number\s*)?(1|2|3|one|two|three|first|second|third|1st|2nd|3rd)"
+            r"(?:\s+(?:person|conversation|chat|one)|\s+.+)?",
             text,
         )
 
         if choice:
+            ord_lookup = {"1": 1, "one": 1, "first": 1, "1st": 1, "2": 2, "two": 2, "second": 2, "2nd": 2, "3": 3, "three": 3, "third": 3, "3rd": 3}
+            index = ord_lookup.get(choice.group(1), 1)
+            if _message_candidates and 1 <= index <= len(_message_candidates):
+                _message_recipient = _message_candidates[index - 1]["name"]
+                _message_lifecycle_state = "OPENING_CONVERSATION"
+                dom = _browser_dom()
+                if dom is not None and hasattr(dom, "social_action"):
+                    open_res = dom.social_action(_message_platform, "inbox_open_chat", {"recipient": _message_recipient, "select_index": index})
+                    if isinstance(open_res, dict) and open_res.get("recipient"):
+                        _message_recipient = open_res.get("recipient")
+                    if isinstance(open_res, dict) and open_res.get("success") is False:
+                        return False, open_res.get("message") or f"Could not open your conversation with {_message_recipient}."
+                _message_recipient_confirmed = True
+                _message_state = "awaiting_text"
+                _message_lifecycle_state = "WAITING_FOR_MESSAGE"
+                print(f"[FACEBOOK][MESSENGER] Conversation verified recipient={_message_recipient!r}")
+                return True, f"Opening your conversation with {_message_recipient}. Your conversation with {_message_recipient} is open. What message would you like to send?"
 
-            index = int(choice.group(1))
             dom = _browser_dom()
 
             if dom is None:
@@ -2300,23 +3386,16 @@ def handle_social_media_command(
                 "open ",
                 "show ",
                 "search ",
+                "share ",
+                "like ",
+                "pause ",
+                "play ",
+                "next ",
+                "previous ",
+                "close ",
             ))
         ):
-            _message_recipient = recipient
-
-            selected = _select_recipient_in_inbox(
-                _message_platform,
-                recipient,
-            )
-
-            if selected:
-                _message_state = "awaiting_recipient_confirmation"
-
-                return True, (
-                    f"I opened a result for {recipient}. "
-                    "Check the conversation header, then say "
-                    "'confirm recipient'."
-                )
+            return _begin_message_flow(_message_platform or "facebook", recipient)
 
         return True, (
             "Say 'select 1', 'select 2', or 'select 3', "
@@ -2483,19 +3562,27 @@ def handle_social_media_command(
                 "or 'cancel message' to discard it."
             )
 
-        if text.startswith((
-            "open ",
-            "search ",
-            "find ",
-            "cancel ",
-        )):
-            return True, (
-                "You are in message-drafting mode. "
-                "Dictate the message, say 'stop' when finished, "
-                "then say 'send message' or 'cancel message'."
-            )
-
-        return _type_message_text(command)
+        _msg_escape_cmds = {
+            "like this video", "like the video", "like video", "like",
+            "open comment box", "open the comment box", "comment on this video",
+            "next reel", "next video", "previous reel", "previous video",
+            "pause video", "pause the video", "play video", "play the video",
+            "sound on", "sound off", "mute video", "unmute video",
+        }
+        if (
+            text in _msg_escape_cmds
+            or text.startswith(("open ", "search ", "find ", "cancel ", "close ", "exit ", "switch to ", "share "))
+        ):
+            if text.startswith(("open ", "switch to ", "close ", "exit ")):
+                _cancel_message_flow()
+                # Let the platform switch / close / open handler execute below
+            elif text.startswith("share "):
+                pass  # Let Reel share handler execute below
+            else:
+                # Execute in-page video/comment command without capturing it as message text
+                pass
+        else:
+            return _type_message_text(command)
 
     # ---------------------------------------------------------
     # AUTO-SCROLL
@@ -2632,7 +3719,12 @@ def handle_social_media_command(
         recipient = recipient_match.group(1).strip()
         platform = _find_platform(recipient_match.group(2))
 
-        if platform:
+        non_recipient_nouns = {
+            "video", "videos", "the video", "reel", "reels", "the reels",
+            "short", "shorts", "the shorts", "comment", "comments", "comment box",
+            "home", "homepage", "home page", "feed", "profile", "story", "stories",
+        }
+        if platform and recipient.lower() not in non_recipient_nouns:
             return _begin_message_flow(
                 platform,
                 recipient,
@@ -2694,6 +3786,249 @@ def handle_social_media_command(
             return handled, error or f"Opening the official {plat.title()} login page. Please complete sign-in yourself."
 
     # ---------------------------------------------------------
+    # FACEBOOK NOTIFICATIONS, PROFILE & POST DISCOVERY / READING
+    # (Must run before generic PLATFORM SEARCH so "find my latest VAssist test post" is not sent to search)
+    # ---------------------------------------------------------
+    if (
+        re.match(
+            r"^(?:please\s+)?(?:(?:check|open|read|show|view|what\s+are)\s+(?:my\s+)?(?:latest\s+)?(?:facebook\s+|fb\s+)?(?:notifications?|alerts?))$",
+            _norm_social_cmd,
+        )
+        or _norm_social_cmd in {
+            "open notifications", "open my notifications", "show notifications",
+            "show my notifications", "check notifications", "check my notifications",
+            "open facebook notifications", "read notifications",
+            "what are my latest notifications", "check my facebook alerts",
+        }
+    ):
+        SOCIAL_STATE_MANAGER.set_active_platform("facebook")
+        handled, err = _open("facebook", "https://www.facebook.com/notifications")
+        if err:
+            return handled, err
+        time.sleep(2.0)
+        dom = _browser_dom()
+        if dom is not None and hasattr(dom, "social_action"):
+            try:
+                n_res = dom.social_action("facebook", "read_notifications", {})
+                if isinstance(n_res, dict) and n_res.get("success") and n_res.get("notifications"):
+                    items = n_res["notifications"][:5]
+                    formatted = "; ".join(f"{i+1}. {it}" for i, it in enumerate(items))
+                    return True, f"Here are your latest Facebook notifications: {formatted}"
+                if isinstance(n_res, dict) and n_res.get("message"):
+                    return True, n_res["message"]
+            except Exception:
+                pass
+        return True, "Opened your Facebook notifications, though no readable notification items were returned from the page."
+
+    if _norm_social_cmd in {
+        "go to facebook homepage", "open facebook home", "return to facebook home",
+        "show my facebook feed", "go back to facebook homepage", "go to homepage",
+        "open facebook homepage", "open home", "open homepage",
+    }:
+        SOCIAL_STATE_MANAGER.set_active_platform("facebook")
+        handled, err = _open("facebook", "https://www.facebook.com/")
+        if err:
+            return handled, err
+        return True, "Navigated your Facebook tab to the homepage."
+
+    if _norm_social_cmd in {"open profile", "open the profile", "open my profile", "go to my profile", "show my facebook profile", "view my posts"}:
+        plat = _resolve_plat()
+        if plat == "facebook" or not plat or "facebook" in _norm_social_cmd or _norm_social_cmd == "view my posts":
+            SOCIAL_STATE_MANAGER.set_active_platform("facebook")
+            handled, err = _open("facebook", "https://www.facebook.com/me")
+            if err:
+                return handled, err
+            return True, "Opening your Facebook profile."
+        return get_adapter(plat).open_profile()
+
+    def _score_test_post(post_item: Dict[str, Any]) -> bool:
+        body = str(post_item.get("text") or "").lower()
+        return any(kw in body for kw in ("vassist", "va assist", "regression", "testing post", "test post", "qa verification"))
+
+    def _format_fb_post_read(post_item: Dict[str, Any]) -> str:
+        author = str(post_item.get("author") or "").strip()
+        ts = str(post_item.get("timestamp") or "").strip()
+        body = str(post_item.get("text") or "").strip()
+        prefix = f"Post by {author}" if author else "Facebook post"
+        if ts:
+            prefix += f" ({ts})"
+        return f"{prefix}: \"{body}\""
+
+    def _discover_facebook_posts(query_text: str) -> Tuple[bool, str]:
+        global _last_discovered_fb_posts, _last_selected_fb_post, _fb_post_cursor
+        adapter = get_adapter("facebook")
+        SOCIAL_STATE_MANAGER.set_active_platform("facebook")
+
+        cur_url = ""
+        try:
+            from backend import extension_bridge
+            if extension_bridge.BRIDGE.is_connected():
+                cur_url = (extension_bridge.BRIDGE.get_current_url() or "").lower()
+        except Exception:
+            cur_url = ""
+        if "facebook.com" not in cur_url:
+            _open("facebook", "https://www.facebook.com/")
+            time.sleep(3.0)
+
+        is_own_recent_query = query_text in {
+            "read my previous post", "check my previous post", "read my latest post",
+            "what did i post last", "what did i post last?", "show my recent posts",
+            "read my last post", "check my latest post",
+        }
+        if is_own_recent_query:
+            if "profile.php" not in cur_url and "/me" not in cur_url:
+                _open("facebook", "https://www.facebook.com/me")
+                time.sleep(3.0)
+            ok_dom, res_dom = adapter._run_dom_social("find_posts", {"scroll_search": True, "own_profile": True})
+            posts = list(res_dom.get("posts") or []) if isinstance(res_dom, dict) else []
+            if not posts:
+                return False, "I opened your Facebook profile, but could not reliably identify your most recent post right now."
+            _last_discovered_fb_posts = posts
+            _fb_post_cursor = 0
+            _last_selected_fb_post = posts[0]
+            if "recent posts" in query_text:
+                summaries = [f"{i+1}. {_format_fb_post_read(p)}" for i, p in enumerate(posts[:3])]
+                return True, "Here are your recent posts: " + " | ".join(summaries)
+            return True, _format_fb_post_read(posts[0])
+
+        is_visible_read_nav = query_text in {
+            "read a visible post", "read the current post", "read that post",
+            "read the next post", "read next post",
+            "read the previous post", "read previous post",
+        }
+
+        if query_text in {"read the next post", "read next post"}:
+            if not _last_discovered_fb_posts:
+                ok_dom, res_dom = adapter._run_dom_social("find_posts", {"scroll_search": True})
+                _last_discovered_fb_posts = list(res_dom.get("posts") or []) if isinstance(res_dom, dict) else []
+                _fb_post_cursor = 0
+            else:
+                _fb_post_cursor += 1
+            if not _last_discovered_fb_posts:
+                return False, "No visible Facebook posts are available to read on the current page."
+            if _fb_post_cursor >= len(_last_discovered_fb_posts):
+                ok_dom, res_dom = adapter._run_dom_social("find_posts", {"scroll_search": True})
+                more = list(res_dom.get("posts") or []) if isinstance(res_dom, dict) else []
+                if more:
+                    _last_discovered_fb_posts = more
+            if _fb_post_cursor >= len(_last_discovered_fb_posts):
+                _fb_post_cursor = len(_last_discovered_fb_posts) - 1
+                return True, f"You have reached the last loaded visible post. {_format_fb_post_read(_last_discovered_fb_posts[_fb_post_cursor])}"
+            chosen = _last_discovered_fb_posts[_fb_post_cursor]
+            _last_selected_fb_post = chosen
+            return True, _format_fb_post_read(chosen)
+
+        if query_text in {"read the previous post", "read previous post"}:
+            if not _last_discovered_fb_posts:
+                ok_dom, res_dom = adapter._run_dom_social("find_posts", {"scroll_search": False})
+                _last_discovered_fb_posts = list(res_dom.get("posts") or []) if isinstance(res_dom, dict) else []
+                _fb_post_cursor = 0
+            else:
+                _fb_post_cursor = max(0, _fb_post_cursor - 1)
+            if not _last_discovered_fb_posts:
+                return False, "No visible Facebook posts are available to read on the current page."
+            chosen = _last_discovered_fb_posts[_fb_post_cursor]
+            _last_selected_fb_post = chosen
+            return True, _format_fb_post_read(chosen)
+
+        ok_dom, res_dom = adapter._run_dom_social("find_posts", {"scroll_search": not is_visible_read_nav})
+        posts = list(res_dom.get("posts") or []) if isinstance(res_dom, dict) else []
+
+        def _filter_matches(raw_posts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+            wants_test = any(w in query_text for w in ("vassist", "va assist", "regression", "test", "testing"))
+            if wants_test:
+                return [p for p in raw_posts if _score_test_post(p)]
+            return raw_posts
+
+        matches = _filter_matches(posts)
+        if not is_visible_read_nav and not matches and "profile.php" not in str(res_dom.get("url", "")).lower() and "/me" not in str(res_dom.get("url", "")).lower():
+            _open("facebook", "https://www.facebook.com/me")
+            time.sleep(3.5)
+            ok_dom, res_dom = adapter._run_dom_social("find_posts", {"scroll_search": True})
+            posts = list(res_dom.get("posts") or []) if isinstance(res_dom, dict) else []
+            matches = _filter_matches(posts)
+
+        if not matches:
+            _last_selected_fb_post = None
+            if not posts:
+                return False, "I checked your active Facebook page, but no visible posts could be read right now. Make sure your Facebook profile or feed has finished loading."
+            return False, (
+                f"I inspected {len(posts)} visible Facebook post(s) on your page, "
+                "but none matched your VAssist regression test post."
+            )
+
+        _last_discovered_fb_posts = matches
+        _fb_post_cursor = 0
+
+        if any(w in query_text for w in ("recent test posts", "recent posts", "list", "all test posts")):
+            lines = []
+            for idx, p in enumerate(matches[:5], start=1):
+                lines.append(f"{idx}. {_format_fb_post_read(p)}")
+            _last_selected_fb_post = matches[0]
+            return True, f"I found {len(matches)} matching Facebook test post(s):\n" + "\n".join(lines)
+
+        chosen = None
+        if any(w in query_text for w in ("second", "2nd")):
+            explicit_second = [p for p in matches if "second" in str(p.get("text", "")).lower()]
+            if explicit_second:
+                chosen = explicit_second[0]
+            elif len(matches) >= 2:
+                chrono = list(reversed(matches))
+                chosen = chrono[1]
+            else:
+                chosen = matches[0]
+                _last_selected_fb_post = chosen
+                return True, (
+                    f"Only one matching VAssist test post is currently visible on your Facebook page. "
+                    f"{_format_fb_post_read(chosen)} Would you like me to open it or scroll further?"
+                )
+        elif any(w in query_text for w in ("first", "1st")):
+            chrono = list(reversed(matches))
+            chosen = chrono[0]
+        elif any(w in query_text for w in ("previous", "earlier")):
+            chosen = matches[1] if len(matches) >= 2 else matches[0]
+        else:
+            chosen = matches[0]
+
+        _last_selected_fb_post = chosen
+        return True, _format_fb_post_read(chosen)
+
+    is_fb_post_discovery = (
+        bool(re.search(
+            r"\b(?:find|locate|show(?:\s+me)?|read|get|check)\s+(?:my\s+|the\s+)?"
+            r"(?:(?:first|second|third|latest|last|previous|next|current|recent|visible|a\s+visible|1st|2nd|3rd|that)\s+)*"
+            r"(?:(?:vassist|va\s*assist|regression|test|testing|facebook)\s+)*posts?\b",
+            text,
+        ))
+        or _norm_social_cmd in {
+            "read that post", "show that post", "read a visible post",
+            "read the next post", "read next post",
+            "read the previous post", "read previous post", "read the current post",
+            "what did i post last",
+        }
+    )
+    if is_fb_post_discovery:
+        return _discover_facebook_posts(text)
+
+    if text in {"open that post", "open the second regression test post", "open the post", "open my latest vassist test post"}:
+        if not _last_selected_fb_post:
+            return False, "No matching Facebook post is currently selected to open. Ask me to find or read a visible post first."
+        target_post = _last_selected_fb_post or {}
+        target_url = str(target_post.get("url") or "").strip()
+        target_text = str(target_post.get("text") or "").strip()
+        adapter = get_adapter("facebook")
+        ok_open, res_open = adapter._run_dom_social("open_found_post", {"url": target_url, "query_text": target_text})
+        if isinstance(res_open, dict) and res_open.get("navigate_url"):
+            _open("facebook", res_open["navigate_url"])
+            return True, f"Opening the Facebook post: \"{target_text}\""
+        if ok_open:
+            return True, f"Opened the Facebook post: \"{target_text}\""
+        if target_url:
+            _open("facebook", target_url)
+            return True, f"Opening the Facebook post: \"{target_text}\""
+        return False, "I found the post text, but Facebook did not expose a direct post link to open."
+
+    # ---------------------------------------------------------
     # PLATFORM SEARCH (CATEGORY B)
     # ---------------------------------------------------------
 
@@ -2728,6 +4063,49 @@ def handle_social_media_command(
             return adapter.search(q)
 
     # ---------------------------------------------------------
+    # UNIFIED MESSAGING ENTRY POINTS (PLATFORM PROMPT & NAMED INBOXES)
+    # ---------------------------------------------------------
+    if text in {"which platform am i using", "what platform am i using"}:
+        cur_p = _resolve_plat()
+        return True, f"You are currently on {cur_p.title()}." if cur_p else "No social media or messaging platform is currently active."
+
+    m_open_msg_and = re.match(
+        r"^(?:open\s+messenger\s+and\s+(?:message|send\s+(?:a\s+)?message\s+to)|find\s+(.+?)\s+in\s+messenger)(?:\s+(.+))?$",
+        text,
+    )
+    if text in {"open messenger", "open facebook messages", "open message box", "open the message box", "i want to message someone"}:
+        return _begin_message_flow("facebook")
+    if text in {"open instagram messages", "open instagram inbox"}:
+        return _begin_message_flow("instagram")
+    if text in {"open tiktok messages", "open tiktok inbox"}:
+        return _begin_message_flow("tiktok")
+    if m_open_msg_and:
+        rec_name = (m_open_msg_and.group(1) or m_open_msg_and.group(2) or "").strip()
+        return _begin_message_flow("facebook", rec_name)
+
+    m_reply_msg = re.match(r"^reply\s+to\s+(?:the\s+latest(?:\s+(instagram|facebook|tiktok))?\s+message|(.+))$", text)
+    if m_reply_msg:
+        rp_plat = m_reply_msg.group(1) or _resolve_plat()
+        rp_who = (m_reply_msg.group(2) or "").strip()
+        if rp_plat in {"facebook", "instagram", "tiktok"}:
+            return _begin_message_flow(rp_plat, rp_who)
+
+    m_unspec_msg = re.match(
+        r"^(?:(?:i\s+want\s+to\s+)?send\s+(?:a\s+)?message\s+to|(?:i\s+want\s+to\s+)?message|dm)\s+(?:my\s+friend\s+)?(.+?)(?:\s+(?:on|in)\s+(facebook|instagram|tiktok))?$",
+        text,
+    )
+    if m_unspec_msg and not any(w in text for w in ("reel", "video", "post", "whatsapp")):
+        rec_target = re.sub(r"^(?:my\s+friend|a\s+friend)\s+", "", m_unspec_msg.group(1).strip()).strip()
+        explicit_mp = m_unspec_msg.group(2) or ("facebook" if "messenger" in text else "")
+        if explicit_mp in {"facebook", "instagram", "tiktok"}:
+            return _begin_message_flow(explicit_mp, rec_target)
+        active_mp = _resolve_plat()
+        if active_mp in {"facebook", "instagram", "tiktok"}:
+            return _begin_message_flow(active_mp, rec_target)
+        _msg_platform_pending = {"active": True, "recipient": rec_target, "content": "", "started_at": time.time()}
+        return True, "Which platform would you like to use: WhatsApp, Facebook, Instagram, or TikTok?"
+
+    # ---------------------------------------------------------
     # UPLOAD & POSTING ENTRY POINTS
     # ---------------------------------------------------------
     m_up_plat = re.search(
@@ -2737,6 +4115,73 @@ def handle_social_media_command(
     if m_up_plat or text in {"upload a video", "upload video", "post a video", "post this video"}:
         target_p = m_up_plat.group(1) if m_up_plat else _resolve_plat()
         return _start_upload_flow(target_p)
+
+    # General post creation / writing intent (e.g. "write one post", "create a post", "hey how are i want to post this")
+    text_no_greet = re.sub(
+        r"^(?:(?:hey|hi|hello|namaste|ok|okay|alright|so|well)\b[\s,]*)*(?:how\s+are(?:\s+you)?(?:\s+doing)?\b[\s,?!]*)?",
+        "",
+        text,
+    ).strip()
+    m_post_create = re.search(
+        r"\b(?:write|create|make|compose|draft)\s+(?:a|an|one|new|some)?\s*post(?:\s+(?:on|to|for|in)\s+(facebook|instagram|tiktok))?(?:\s+(?:about|saying)\s+(.+))?$",
+        text_no_greet or text,
+    )
+    m_want_post = re.search(
+        r"\b(?:i\s+want\s+to\s+(?:write|create|make|compose\s+a\s+)?post(?:\s+this)?|post\s+this)(?:\s+(?:on|to|for|in)\s+(facebook|instagram|tiktok))?\b",
+        text_no_greet or text,
+    )
+    if m_post_create or m_want_post:
+        explicit_post_plat = ""
+        if m_post_create and m_post_create.group(1):
+            explicit_post_plat = m_post_create.group(1)
+        elif m_want_post and m_want_post.group(1):
+            explicit_post_plat = m_want_post.group(1)
+        target_p = explicit_post_plat or _resolve_plat()
+        initial_topic = m_post_create.group(2).strip() if (m_post_create and m_post_create.group(2)) else ""
+
+        if not target_p:
+            _post_draft_state = "awaiting_platform"
+            _post_draft_data = {"platform": "", "content": initial_topic}
+            return True, "Which platform would you like to post to: Facebook, Instagram, or TikTok?"
+
+        if initial_topic:
+            _post_draft_state = "review"
+            _post_draft_data = {"platform": target_p, "content": initial_topic}
+            return True, (
+                f"Here is your {target_p.title()} post draft: \"{initial_topic}\". "
+                "Say 'post it' to publish, or 'cancel' to discard."
+            )
+
+        if target_p == "facebook":
+            from backend import extension_bridge
+            if extension_bridge.BRIDGE.is_connected():
+                adapter = get_adapter("facebook")
+                ok_open, open_res = adapter._run_dom_social("open_composer", {})
+                if not ok_open:
+                    return False, (
+                        open_res.get("message")
+                        or "Could not open the Facebook post composer. Please make sure you are on the Facebook Home feed."
+                    )
+                _set_post_state("awaiting_content", "COLLECTING_CONTENT")
+                _post_draft_data = {
+                    "platform": "facebook",
+                    "content": "",
+                    "composer_open": True,
+                    "dictating": True,
+                    "last_segment": "",
+                }
+                try:
+                    from backend.voice_service import SPEECH_COORDINATOR
+                    SPEECH_COORDINATOR.start_session("facebook_post")
+                except Exception:
+                    pass
+                return True, (
+                    "Your Facebook post composer is open. What would you like to post?"
+                )
+
+        _post_draft_state = "awaiting_content"
+        _post_draft_data = {"platform": target_p, "content": ""}
+        return True, f"Sure, let's create a {target_p.title()} post. What topic or content would you like to post?"
 
     # ---------------------------------------------------------
     # CONTEXTUAL COMMANDS (UNDO, REPEAT, STATUS, READ AGAIN)
@@ -2831,7 +4276,7 @@ def handle_social_media_command(
 
     if text in {
         "find this creator", "open their profile", "open the account",
-        "open creator profile", "open profile", "show me more from them",
+        "open creator profile", "show me more from them",
         "go to their profile", "view profile",
     }:
         plat = _resolve_plat()
@@ -2895,11 +4340,107 @@ def handle_social_media_command(
             return True, AMBIGUITY_PROMPT
         return get_adapter(plat).request_share("share_to_story")
 
-    if text in {"send this video to someone", "send this to someone", "share with a friend"}:
-        plat = _resolve_plat()
-        if not plat:
-            return True, AMBIGUITY_PROMPT
-        return get_adapter(plat).request_share("send_to_someone")
+    if text in {"send this video to someone", "send this to someone", "share with a friend"} or re.search(
+        r"\b(?:share|send)\s+(?:this|the\s+current|current|the)?\s*(?:facebook|instagram|tiktok|whatsapp)?\s*(?:reels?|video|post|this)?(?:\s+(?:on|in)\s+(?:facebook|instagram|tiktok|whatsapp|(?:the\s+)?(?:message\s*box|messenger|messages|chat|inbox)))?(?:\s+(?:with|to)\s+(?:my\s+friend|a\s+friend|someone|([a-zA-Z][a-zA-Z0-9_\s]{1,25})))?$",
+        text,
+    ):
+        m_reel_share = re.search(
+            r"\b(?:share|send)\s+(?:this|the\s+current|current|the)?\s*(?:facebook|instagram|tiktok|whatsapp)?\s*(?:reels?|video|post|this)?(?:\s+(?:on|in)\s+(facebook|instagram|tiktok|whatsapp|(?:the\s+)?(?:message\s*box|messenger|messages|chat|inbox)))?(?:\s+(?:with|to)\s+(my\s+friend|a\s+friend|someone|[a-zA-Z][a-zA-Z0-9_\s]{1,25}))?$",
+            text,
+        )
+        # Skip generic "share this" / "share" when no friend/reel/video cue is present unless matched below
+        if any(w in text for w in ("reel", "reels", "video", "friend", "someone", "message box", "messenger")) or (m_reel_share and m_reel_share.group(2)):
+            loc_grp = (m_reel_share.group(1) or "").strip() if m_reel_share else ""
+            if any(k in loc_grp for k in ("message", "messenger", "chat", "inbox")):
+                loc_grp = "facebook"
+            explicit_p = "whatsapp" if "whatsapp" in text else (_find_platform(text) or loc_grp)
+            plat = explicit_p or _resolve_plat()
+            if plat == "whatsapp":
+                # Capture active video/Reel URL from existing Chrome tab and hand off to WhatsApp Web
+                active_url = ""
+                try:
+                    from backend import extension_bridge
+                    if extension_bridge.BRIDGE.is_connected():
+                        active_url = (extension_bridge.BRIDGE.get_current_url() or "").strip()
+                except Exception:
+                    pass
+                pre_target = (m_reel_share.group(2) or "").strip() if m_reel_share else ""
+                try:
+                    from backend.browser_modules.web_whatsapp import WHATSAPP_DIALOGUE_MANAGER
+                    from backend.intent_engine import GLOBAL_CONTEXT
+                    from backend.service_manager import SERVICE_MANAGER, SERVICE_WHATSAPP
+                    GLOBAL_CONTEXT.set_active_platform("whatsapp")
+                    SERVICE_MANAGER.switch_service(SERVICE_WHATSAPP, reason="Sharing active video via WhatsApp")
+                    if not active_url:
+                        return False, "I couldn't capture the active video link from Chrome to share on WhatsApp. Please open the video first."
+                    if pre_target and pre_target not in {"my friend", "a friend", "someone"}:
+                        return WHATSAPP_DIALOGUE_MANAGER.handle_user_input(f"send message to {pre_target} saying {active_url}")
+                    return WHATSAPP_DIALOGUE_MANAGER.handle_user_input(f"send message saying {active_url}")
+                except Exception as wa_err:
+                    return False, f"Could not share to WhatsApp: {wa_err}"
+            if plat not in {"facebook", "instagram", "tiktok"}:
+                return False, "Please open a Reel or video on Facebook, Instagram, or TikTok first."
+
+            # Always reset previous share state for a new explicit share request
+            _reel_share_state = "identifying_reel"
+            _reel_share_data = {
+                "platform": plat,
+                "reel_id": "",
+                "reel_url": "",
+                "recipients": [],
+                "selected_recipient": None,
+                "started_at": time.time(),
+                "last_send_key": _reel_share_data.get("last_send_key", ""),
+            }
+
+            _reel_share_state = "opening_share"
+            print(f"[FACEBOOK][SHARE] Opening Share interface on {plat}")
+            ok_open, open_res = get_adapter(plat)._run_dom_social("share_open_and_list_recipients", {"platform": plat})
+            if not ok_open:
+                _reel_share_state = "failed"
+                print(f"[FACEBOOK][SHARE] Share interface failed: {open_res.get('message', '')}")
+                if open_res.get("reason") == "no_active_reel":
+                    return False, f"I couldn't identify an active Reel or video on {plat.title()}. Please open the Reel you want to share first."
+                return False, open_res.get("message") or f"Could not open the {plat.title()} Share interface."
+
+            recipients = open_res.get("recipients") or []
+            _reel_share_data["reel_id"] = open_res.get("reel_id", "")
+            _reel_share_data["reel_url"] = open_res.get("reel_url", "")
+            _reel_share_data["recipients"] = recipients[:3]
+            print(f"[FACEBOOK][SHARE] Recipient interface detected; extracted count={len(_reel_share_data['recipients'])} url={_reel_share_data['reel_url']!r}")
+
+            if not _reel_share_data["recipients"]:
+                _reel_share_state = "failed"
+                return False, f"Opened the {plat.title()} Share menu, but the suggested contacts could not be retrieved."
+
+            _reel_share_state = "reading_recipients"
+            pre_target = (m_reel_share.group(2) or "").strip() if m_reel_share else ""
+            if pre_target and pre_target not in {"my friend", "a friend", "someone"}:
+                ord_map = {"1": 1, "one": 1, "first": 1, "1st": 1, "2": 2, "two": 2, "second": 2, "2nd": 2, "3": 3, "three": 3, "third": 3, "3rd": 3}
+                m_pre_num = re.search(r"\b(?:number\s+)?(first|second|third|1st|2nd|3rd|one|two|three|\d+)\b", pre_target.lower())
+                if m_pre_num:
+                    idx_num = ord_map.get(m_pre_num.group(1), int(m_pre_num.group(1)) if m_pre_num.group(1).isdigit() else 0)
+                    pool = _message_candidates if (_message_candidates and 1 <= idx_num <= len(_message_candidates)) else _reel_share_data["recipients"]
+                    if 1 <= idx_num <= len(pool):
+                        chosen_r = pool[idx_num - 1]
+                        _reel_share_data["selected_recipient"] = chosen_r
+                        _reel_share_state = "awaiting_send_confirmation"
+                        return True, f"You selected {chosen_r['name']}. Should I send this Reel to {chosen_r['name']}?"
+                exact_m = [r for r in _reel_share_data["recipients"] if r["name"].lower() == pre_target.lower()]
+                part_m = exact_m or [r for r in _reel_share_data["recipients"] if pre_target.lower() in r["name"].lower()]
+                if len(part_m) == 1:
+                    _reel_share_data["selected_recipient"] = part_m[0]
+                    _reel_share_state = "awaiting_send_confirmation"
+                    return True, f"I found {part_m[0]['name']}. Would you like to share this Reel with {part_m[0]['name']}?"
+                if len(part_m) > 1:
+                    _reel_share_state = "awaiting_recipient"
+                    nums = " and ".join(f"Number {r['index']}" for r in part_m)
+                    return True, f"I found multiple contacts named {part_m[0]['name']} ({nums}). Which number would you like to select?"
+
+            _reel_share_state = "awaiting_recipient"
+            _reel_share_lifecycle_state = "AWAITING_RECIPIENT"
+            lines = [f"Number {r['index']}, {r['name']}." for r in _reel_share_data["recipients"]]
+            return True, "The video is ready to share. Which person would you like to send it to?\n" + "\n".join(lines)
 
     if text in {"copy the link", "copy link", "copy video link", "copy post link"}:
         plat = _resolve_plat()
@@ -2986,7 +4527,7 @@ def handle_social_media_command(
         return get_adapter(plat).reply_to_comment(idx)
 
     m_inline_comment = re.match(
-        r"^(?:comment|write a comment saying|tell them)\s*[:,]?\s+(.+)$",
+        r"^(?:comment|write\s+(?:a\s+)?comment(?:\s+saying)?|add\s+(?:a\s+)?comment(?:\s+saying)?|post\s+(?:a\s+)?comment(?:\s+saying)?|tell\s+them)\s*[:,]?\s+(.+)$",
         raw_command.strip(),
         flags=re.I,
     )
@@ -3125,8 +4666,13 @@ def handle_social_media_command(
         }
         or re.search(r"\b(?:open|show(?:\s+me)?|watch)\s+(?:the\s+)?(?:first\s+)?(?:facebook|instagram|youtube|tiktok)?\s*(?:videos?|reels?|shorts?|for\s+you)(?:\s+video)?\b", text)
         or re.search(r"\bplay\s+(?:the\s+)?(?:first)\s+(?:videos?|reels?|shorts?)\b", text)
-        or re.search(r"\b(?:reels?|shorts?)\s+(?:on|in)\s+(?:facebook|instagram|youtube|tiktok)\b", text)
-        or re.search(r"\b(?:videos?)\s+(?:on|in)\s+(?:facebook|instagram|youtube|tiktok)\b", text)
+        or (
+            not re.search(r"\b(?:play|pause|stop|resume|mute|unmute|like|unlike|next|previous|prev|skip)\b", text)
+            and (
+                re.search(r"\b(?:reels?|shorts?)\s+(?:on|in)\s+(?:facebook|instagram|youtube|tiktok)\b", text)
+                or re.search(r"\b(?:videos?)\s+(?:on|in)\s+(?:facebook|instagram|youtube|tiktok)\b", text)
+            )
+        )
     ):
         is_video_cmd = True
         action_type = "open_video"

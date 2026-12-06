@@ -32,8 +32,20 @@ class WordCommandInterpreter:
         lower = clean.lower()
 
         # -----------------------------------------------------------------
-        # 1. Opening & Creation Variations
+        # 1. Opening, Closing & Dictation Mode Variations
         # -----------------------------------------------------------------
+        if any(lower == p for p in (
+            "close word", "close microsoft word", "close ms word",
+            "exit word", "exit microsoft word", "quit word", "quit microsoft word",
+        )):
+            return {"intent": "close_word", "params": {}, "is_explicit_command": True, "raw_text": clean}
+
+        if any(p in lower for p in ("polished mode", "professional dictation mode", "enable polished dictation", "polish dictation")):
+            return {"intent": "set_dictation_mode", "params": {"mode": "polished"}, "is_explicit_command": True, "raw_text": clean}
+
+        if any(p in lower for p in ("verbatim mode", "exact dictation mode", "disable polished dictation")):
+            return {"intent": "set_dictation_mode", "params": {"mode": "verbatim"}, "is_explicit_command": True, "raw_text": clean}
+
         if any(lower == p or lower.startswith(p) for p in (
             "open word", "launch word", "open microsoft word", "start word",
             "i want to write something", "let's create a document", "let us create a document",

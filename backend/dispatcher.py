@@ -291,15 +291,17 @@ def speak_and_record(
     broadcast_event("response", payload)
 
     # 2. Save conversation to MongoDB via CONVERSATION_MANAGER
-    try:
-        CONVERSATION_MANAGER.record_assistant_response(response, language, extra=extra)
-    except Exception as db_err:
-        TERMINAL_LOGGER.error(f"Conversation assistant response error: {db_err}")
-
-    if _db_saver and user_command.strip() and response.strip():
+    # Note: _db_saver previously called CONVERSATION_MANAGER.record_assistant_response a second time,
+    # causing duplicate assistant messages in MongoDB and duplicate message_added WebSocket events.
+    if CONVERSATION_MANAGER._collection is not None:
+        try:
+            CONVERSATION_MANAGER.record_assistant_response(response, language, extra=extra)
+        except Exception as db_err:
+            TERMINAL_LOGGER.error(f"Conversation assistant response error: {db_err}")
+    elif _db_saver and user_command.strip() and response.strip():
         try:
             _db_saver(user_command, response, language)
-        except Exception as db_err:
+        except Exception:
             pass
 
     # 3. Speak response.
@@ -327,6 +329,8 @@ def _handle_social_media(clean_cmd: str) -> Tuple[bool, str]:
 
     This must run before generic Google search routing.
     """
+    if _active_social_platform == "facebook" or "facebook" in clean_cmd or "messenger" in clean_cmd:
+        print(f"[FACEBOOK][DISPATCH] clean_cmd={clean_cmd!r} active_platform={_active_social_platform!r}")
     print(f"[PIPELINE DIAGNOSTIC] 4. Dispatcher Function Called: _handle_social_media(clean_cmd={clean_cmd!r}, active_platform={_active_social_platform!r})")
 
     try:
@@ -342,7 +346,8 @@ def _handle_social_media(clean_cmd: str) -> Tuple[bool, str]:
 
             broadcast_event("social_state", {
                 "activeSocialPlatform": _active_social_platform,
-                "socialState": social_media.get_social_state() if hasattr(social_media, "get_social_state") else {}
+                "socialState": social_media.get_social_state() if hasattr(social_media, "get_social_state") else {},
+                "messengerState": social_media.get_messenger_dashboard_state() if hasattr(social_media, "get_messenger_dashboard_state") else {},
             })
             return True, msg
         else:
@@ -373,6 +378,282 @@ def _trigger_graceful_shutdown():
     threading.Thread(target=_shutdown_worker, daemon=True).start()
 
 
+RECOVERY_GREETING = "What can I help you with now?"
+
+
+def _reset_task_context(clear_social: bool = True, clear_service: bool = True) -> None:
+    """Clear only temporary task/platform context while preserving conversation history."""
+    global _active_social_platform
+    if clear_social:
+        _active_social_platform = ""
+        try:
+            social_media.SOCIAL_STATE_MANAGER.set_active_platform("")
+        except Exception:
+            pass
+    try:
+        GLOBAL_CONTEXT.set_active_platform("")
+    except Exception:
+        pass
+    if clear_service:
+        try:
+            SERVICE_MANAGER.switch_service(SERVICE_AI_ASSISTANT, reason="Task closed; returned to idle.")
+        except Exception:
+            pass
+
+
+def _execute_global_close(target: str, confirmed_unsaved: bool = False) -> Tuple[bool, str]:
+    """Safely close a requested app, browser tab, media player, document, or active workflow."""
+    global _active_social_platform
+    t = (target or "contextual").strip().lower()
+
+    # 1. Active Task / Workflow Cancellation ("stop what you're doing", "cancel this task")
+    if t == "active_task":
+        cancelled_any = False
+        try:
+            from .browser_modules.social_media import social_media as _sm_mod
+            if getattr(_sm_mod, "_post_draft_state", "idle") != "idle":
+                _sm_mod._post_draft_state = "idle"
+                _sm_mod._post_draft_data = {"platform": "", "content": ""}
+                cancelled_any = True
+            if getattr(_sm_mod, "_reel_share_state", "idle") not in ("idle", "completed", "cancelled", "failed"):
+                _sm_mod._reel_share_state = "cancelled"
+                _sm_mod._reel_share_data["selected_recipient"] = None
+                _sm_mod._reel_share_data["recipients"] = []
+                cancelled_any = True
+            if getattr(_sm_mod, "_comment_state", "idle") != "idle":
+                _sm_mod._cancel_comment()
+                cancelled_any = True
+            if getattr(_sm_mod, "_message_state", "idle") != "idle":
+                _sm_mod._cancel_message_flow()
+                cancelled_any = True
+            if getattr(_sm_mod, "_upload_state", "idle") != "idle":
+                _sm_mod._upload_state = "idle"
+                cancelled_any = True
+            if getattr(_sm_mod, "_pending_social_confirm", None) is not None:
+                _sm_mod._pending_social_confirm = None
+                cancelled_any = True
+        except Exception:
+            pass
+
+        try:
+            if getattr(youtube_control, "_yt_comment_state", "idle") != "idle":
+                youtube_control._yt_comment_state = "idle"
+                youtube_control._yt_comment_draft = ""
+                cancelled_any = True
+            if getattr(youtube_control, "_yt_upload_state", "idle") != "idle":
+                youtube_control._yt_upload_state = "idle"
+                cancelled_any = True
+        except Exception:
+            pass
+
+        try:
+            if gmail_control.get_draft_state().get("state") not in ("idle", "paused", None):
+                gmail_control.cancel_draft()
+                cancelled_any = True
+        except Exception:
+            pass
+
+        try:
+            if GLOBAL_CONTEXT.pending_confirmation is not None:
+                GLOBAL_CONTEXT.clear_confirmation()
+                cancelled_any = True
+        except Exception:
+            pass
+
+        _reset_task_context(clear_social=False, clear_service=True)
+        label = "Cancelled the active task." if cancelled_any else "Stopped and cleared the current task."
+        return True, f"{label} {RECOVERY_GREETING}"
+
+    # 2. Contextual Resolution ("close it", "close this")
+    if t == "contextual":
+        try:
+            from .browser_modules.social_media import social_media as _sm_mod
+        except Exception:
+            _sm_mod = social_media
+        has_social_flow = any(
+            getattr(_sm_mod, attr, "idle") not in ("idle", None)
+            for attr in ("_post_draft_state", "_comment_state", "_message_state", "_upload_state", "_pending_social_confirm")
+        )
+        if has_social_flow:
+            return _execute_global_close("active_task", confirmed_unsaved=confirmed_unsaved)
+
+        active_plat = (_active_social_platform or GLOBAL_CONTEXT.active_platform or "").strip().lower()
+        if active_plat in ("word", "excel", "gmail", "facebook", "instagram", "tiktok", "youtube", "whatsapp"):
+            t = active_plat
+        else:
+            try:
+                from . import extension_bridge
+                if extension_bridge.BRIDGE.is_connected() and (extension_bridge.BRIDGE.get_current_url() or "").startswith("http"):
+                    t = "browser_tab"
+                else:
+                    return False, "What would you like me to close? You can say close this tab, close Facebook, close Word, or cancel this task."
+            except Exception:
+                return False, "What would you like me to close? You can say close this tab, close Facebook, close Word, or cancel this task."
+
+    # 3. Media Player ("close this video", "close this reel")
+    if t == "media_player":
+        plat = (_active_social_platform or GLOBAL_CONTEXT.active_platform or "").strip().lower()
+        if plat not in ("facebook", "instagram", "tiktok", "youtube"):
+            try:
+                from . import extension_bridge
+                if extension_bridge.BRIDGE.is_connected():
+                    u = (extension_bridge.BRIDGE.get_current_url() or "").lower()
+                    for cand in ("facebook", "instagram", "tiktok", "youtube"):
+                        if f"{cand}.com" in u:
+                            plat = cand
+                            break
+            except Exception:
+                pass
+        if not plat:
+            return False, "I'm not sure which video or player to close. Please open or specify the platform first."
+        ok_close, res = social_media.get_adapter(plat)._run_dom_social("close")
+        if ok_close:
+            return True, f"Closed the {plat.title()} video player. {RECOVERY_GREETING}"
+        return False, res.get("message") or f"I could not find an open video overlay to close on {plat.title()}."
+
+    # 4. Browser Tab / Website ("close this website", "close this page")
+    if t == "browser_tab":
+        from . import extension_bridge
+        if not extension_bridge.BRIDGE.is_connected():
+            return False, "Chrome extension is not connected, so I could not close the browser tab."
+        ok, ext_msg = extension_bridge.BRIDGE.close_current_tab()
+        if ok:
+            _reset_task_context(clear_social=True, clear_service=True)
+            return True, f"Closed the current browser tab. {RECOVERY_GREETING}"
+        return False, ext_msg or "I could not close the current browser tab."
+
+    # 5. Word ("close word", "close this document")
+    if t == "word":
+        from .word_controller import WORD_DIALOGUE_MANAGER, WORD_SESSION_MANAGER, DOCUMENT_AUTOSAVE, STATE_IDLE
+        has_unsaved = (
+            WORD_SESSION_MANAGER.state != STATE_IDLE
+            or getattr(DOCUMENT_AUTOSAVE, "is_dirty", False)
+            or getattr(WORD_DIALOGUE_MANAGER.wc, "document", None) is not None
+        )
+        if has_unsaved and not confirmed_unsaved:
+            warn_msg = "Your Word document may have unsaved changes. Do you want to close Microsoft Word without saving? Say 'yes' to close or 'no' to keep it open."
+            GLOBAL_CONTEXT.set_pending_confirmation("global_close_confirm", {"target": "word"}, warn_msg)
+            return True, warn_msg
+        ok, msg, extra = WORD_DIALOGUE_MANAGER.handle_user_input("close Microsoft Word")
+        if ok:
+            _reset_task_context(clear_social=False, clear_service=True)
+            return True, f"Closed Microsoft Word. {RECOVERY_GREETING}"
+        return False, msg
+
+    # 6. Excel ("close excel", "close this spreadsheet")
+    if t == "excel":
+        from .excel_controller import EXCEL_SESSION_MANAGER, STATE_IDLE
+        ec = get_excel_controller()
+        has_unsaved = EXCEL_SESSION_MANAGER.state != STATE_IDLE or getattr(ec, "workbook", None) is not None
+        if has_unsaved and not confirmed_unsaved:
+            warn_msg = "Your Excel workbook may have unsaved changes. Do you want to close Microsoft Excel without saving? Say 'yes' to close or 'no' to keep it open."
+            GLOBAL_CONTEXT.set_pending_confirmation("global_close_confirm", {"target": "excel"}, warn_msg)
+            return True, warn_msg
+        try:
+            if hasattr(ec, "close_workbook"):
+                ec.close_workbook(save_changes=False)
+            if getattr(ec, "app", None) is not None and hasattr(ec.app, "Quit"):
+                ec.app.Quit()
+                ec.app = None
+            EXCEL_SESSION_MANAGER.reset()
+            _reset_task_context(clear_social=False, clear_service=True)
+            return True, f"Closed Microsoft Excel. {RECOVERY_GREETING}"
+        except Exception as exc:
+            return False, f"I could not close Microsoft Excel: {exc}"
+
+    # 7. Gmail ("close gmail")
+    if t == "gmail":
+        draft_state = gmail_control.get_draft_state()
+        if draft_state.get("state") not in ("idle", "paused", None) and not confirmed_unsaved:
+            warn_msg = "You have an active Gmail draft. Do you want to discard it and close Gmail? Say 'yes' to close or 'no' to keep it."
+            GLOBAL_CONTEXT.set_pending_confirmation("global_close_confirm", {"target": "gmail"}, warn_msg)
+            return True, warn_msg
+        if draft_state.get("state") not in ("idle", "paused", None):
+            gmail_control.cancel_draft()
+        _reset_task_context(clear_social=False, clear_service=True)
+        return True, f"Closed Gmail draft context. {RECOVERY_GREETING}"
+
+    # 8. Named Social Platform / Website ("close facebook", "close youtube", "close instagram", "close tiktok", "close whatsapp")
+    platform_domains = {
+        "facebook": ("facebook.com", "fb.com"),
+        "fb": ("facebook.com", "fb.com"),
+        "youtube": ("youtube.com", "youtu.be"),
+        "instagram": ("instagram.com",),
+        "insta": ("instagram.com",),
+        "tiktok": ("tiktok.com",),
+        "whatsapp": ("web.whatsapp.com", "whatsapp.com"),
+        "google": ("google.com",),
+    }
+    if t in platform_domains:
+        canon = {"fb": "facebook", "insta": "instagram"}.get(t, t)
+        # Always clear that platform's pending workflow/draft state when closing the platform
+        try:
+            from .browser_modules.social_media import social_media as _sm_mod
+            if getattr(_sm_mod, "_post_draft_state", "idle") != "idle" and _sm_mod._post_draft_data.get("platform") in ("", canon):
+                _sm_mod._post_draft_state = "idle"
+                _sm_mod._post_draft_data = {"platform": "", "content": ""}
+            if getattr(_sm_mod, "_pending_social_confirm", None) and _sm_mod._pending_social_confirm.get("platform") == canon:
+                _sm_mod._pending_social_confirm = None
+            if getattr(_sm_mod, "_comment_state", "idle") != "idle" and getattr(_sm_mod, "_comment_platform", "") == canon:
+                _sm_mod._cancel_comment()
+            if getattr(_sm_mod, "_message_state", "idle") != "idle" and getattr(_sm_mod, "_message_platform", "") == canon:
+                _sm_mod._cancel_message_flow()
+        except Exception:
+            pass
+        if _active_social_platform == canon or GLOBAL_CONTEXT.active_platform == canon:
+            _reset_task_context(clear_social=True, clear_service=True)
+
+        from . import extension_bridge
+        if extension_bridge.BRIDGE.is_connected():
+            cur_url = (extension_bridge.BRIDGE.get_current_url() or "").lower()
+            if any(dom in cur_url for dom in platform_domains[t]):
+                ok_tab, ext_msg = extension_bridge.BRIDGE.close_current_tab()
+                if ok_tab:
+                    return True, f"Closed {canon.title()}. {RECOVERY_GREETING}"
+                return False, ext_msg or f"I could not close the {canon.title()} tab."
+            return True, f"Ended the {canon.title()} session and cleared pending tasks. {RECOVERY_GREETING}"
+        return True, f"Ended the {canon.title()} session and cleared pending tasks. {RECOVERY_GREETING}"
+
+    # 9. Current Window / Generic Application (never close VA Assist itself)
+    if t in ("window", "application"):
+        active_plat = (GLOBAL_CONTEXT.active_platform or "").strip().lower()
+        if active_plat in ("word", "excel", "gmail"):
+            return _execute_global_close(active_plat, confirmed_unsaved=confirmed_unsaved)
+        try:
+            import pygetwindow as gw
+            win = gw.getActiveWindow()
+            if win and win.title:
+                title_l = win.title.lower()
+                if "va assist" in title_l or "visual studio code" in title_l:
+                    return False, "I will not close the VA Assist window unless you explicitly ask to shut down VA Assist."
+                win.close()
+                _reset_task_context(clear_social=True, clear_service=True)
+                return True, f"Closed {win.title}. {RECOVERY_GREETING}"
+        except Exception as exc:
+            return False, f"I could not close the current window: {exc}"
+        return False, "What would you like me to close? You can say close this tab, close Facebook, or close Word."
+
+    # 10. Named Desktop Application (e.g. "close notepad", "close calculator")
+    app_exes = {
+        "notepad": "notepad.exe",
+        "calculator": "CalculatorApp.exe",
+        "calc": "CalculatorApp.exe",
+        "paint": "mspaint.exe",
+    }
+    if t in app_exes:
+        import subprocess
+        try:
+            res = subprocess.run(["taskkill", "/IM", app_exes[t]], capture_output=True, text=True, timeout=5)
+            if res.returncode == 0:
+                _reset_task_context(clear_social=False, clear_service=True)
+                return True, f"Closed {t.title()}. {RECOVERY_GREETING}"
+            return False, f"I could not find an open {t.title()} window to close."
+        except Exception as exc:
+            return False, f"Failed to close {t.title()}: {exc}"
+
+    return False, f"I'm not sure how to close '{target}'. Could you specify whether it's a tab, website, app, or active task?"
+
+
 # ---------------------------------------------------------
 # Main command dispatcher
 # ---------------------------------------------------------
@@ -398,6 +679,25 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
         except Exception as conv_err:
             TERMINAL_LOGGER.error(f"Failed to record user message: {conv_err}")
 
+    # Central state-aware router: active social workflows take priority over generic negation/multi-step/AI fallback
+    from .browser_modules.social_media import social_media as _sm_active
+    for _sm_mod in (social_media, _sm_active):
+        _has_active_social = (
+            getattr(_sm_mod, "_post_draft_state", "idle") != "idle"
+            or getattr(_sm_mod, "_comment_state", "idle") != "idle"
+            or getattr(_sm_mod, "_reel_share_state", "idle") not in ("idle", "completed", "cancelled", "failed")
+            or getattr(_sm_mod, "_message_state", "idle") != "idle"
+            or getattr(_sm_mod, "_upload_state", "idle") != "idle"
+        )
+        if _has_active_social:
+            _sm_handled, _sm_msg = _sm_mod.handle_social_media_command(
+                clean_cmd,
+                current_site=_active_social_platform,
+            )
+            if _sm_handled or _sm_msg:
+                speak_and_record(clean_cmd, _sm_msg)
+                return _sm_handled, _sm_msg
+
     # Multi-step compound instruction planning
     if not is_sub_step and MULTI_STEP_PLANNER.is_compound_command(clean_cmd):
         ok, resp = MULTI_STEP_PLANNER.execute_plan(
@@ -418,14 +718,22 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
     module = classified.get("module", "unknown")
     TERMINAL_LOGGER.intent(intent, classified.get("confidence"))
 
-    # Priority #1: Immediate Voice Interruption
+    # Priority #1: Immediate Voice Interruption (unless completing an active post dictation)
     if intent in {"stop_speech", "stop_reading"}:
+        from .browser_modules.social_media import social_media as _sm_impl
+        if getattr(_sm_impl, "_post_draft_state", "idle") == "awaiting_content" and getattr(_sm_impl, "_post_draft_data", {}).get("dictating"):
+            ok_fin, fin_msg = _sm_impl.finalize_post_dictation_on_speech_end()
+            if ok_fin:
+                speak_and_record(clean_cmd, fin_msg)
+                return True, fin_msg
+            empty_msg = "Your Facebook post draft is empty. What would you like to post, or say 'cancel' to discard?"
+            speak_and_record(clean_cmd, empty_msg)
+            return True, empty_msg
         from .audio_interruption import INTERRUPTION_MANAGER
         INTERRUPTION_MANAGER.interrupt(reason="stop_speech")
         msg = "Stopping speech."
         broadcast_event("status", {
             "status": "idle",
-            "assistantResponse": msg
         })
         return True, msg
 
@@ -471,6 +779,17 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
             ok, msg = youtube_control.confirm_upload(confirmed)
             speak_and_record(clean_cmd, msg)
             GLOBAL_CONTEXT.clear_confirmation()
+            return ok, msg
+
+        elif action_type == "global_close_confirm":
+            GLOBAL_CONTEXT.clear_confirmation()
+            if not confirmed:
+                msg = "Kept it open. What can I help you with now?"
+                speak_and_record(clean_cmd, msg)
+                return True, msg
+            close_target = pending.get("data", {}).get("target", "contextual")
+            ok, msg = _execute_global_close(close_target, confirmed_unsaved=True)
+            speak_and_record(clean_cmd, msg)
             return ok, msg
 
         GLOBAL_CONTEXT.clear_confirmation()
@@ -760,12 +1079,24 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
         from . import extension_bridge
         if extension_bridge.BRIDGE.is_connected():
             ok, ext_msg = extension_bridge.BRIDGE.close_current_tab()
-            msg = "Closed the current browser tab." if ok else ext_msg
+            if ok:
+                _active_social_platform = ""
+                GLOBAL_CONTEXT.set_active_platform("")
+                msg = "Closed the current browser tab. What can I help you with now?"
+            else:
+                msg = ext_msg or "I could not close the current browser tab."
         else:
+            ok = False
             msg = "VA Assist Chrome extension is not connected. Please ensure the extension is enabled in Chrome."
 
         speak_and_record(clean_cmd, msg)
-        return True, msg
+        return ok, msg
+
+    if intent == "global_close":
+        close_target = str(classified.get("target", "contextual")).strip().lower()
+        ok, msg = _execute_global_close(close_target, confirmed_unsaved=False)
+        speak_and_record(clean_cmd, msg)
+        return ok, msg
 
     # -----------------------------------------------------
     # 2b. Conversational AI & Background Information Search
@@ -910,7 +1241,11 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
             ok, msg = social_media.get_adapter("youtube").previous_video()
 
         elif intent == "youtube_like":
-            ok, msg = youtube_control.like_video()
+            from . import extension_bridge
+            if extension_bridge.BRIDGE.is_connected():
+                ok, msg = social_media.get_adapter("youtube").like()
+            else:
+                ok, msg = youtube_control.like_video()
 
         elif intent == "youtube_dislike":
             ok, msg = youtube_control.dislike_video()
@@ -928,7 +1263,13 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
             ok, msg = social_media.get_adapter("youtube").unmute()
 
         elif intent == "youtube_start_comment":
-            ok, msg = youtube_control.start_comment_workflow()
+            from . import extension_bridge
+            if extension_bridge.BRIDGE.is_connected():
+                ok, msg = social_media.get_adapter("youtube").open_comments()
+                if ok:
+                    youtube_control._yt_comment_state = "awaiting_text"
+            else:
+                ok, msg = youtube_control.start_comment_workflow()
 
         elif intent == "youtube_set_comment":
 
@@ -956,7 +1297,16 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
     # 4. Microsoft Word
     # -----------------------------------------------------
 
-    if (module == "word" or target_svc == SERVICE_WORD or (SERVICE_MANAGER.active_service == SERVICE_WORD and not intent.startswith("social_") and module not in ("ai", "search"))) and target_svc not in (SERVICE_EXCEL, SERVICE_WHATSAPP, SERVICE_EMAIL):
+    if (
+        module == "word"
+        or target_svc == SERVICE_WORD
+        or (
+            SERVICE_MANAGER.active_service == SERVICE_WORD
+            and not intent.startswith("social_")
+            and intent not in ("open_app_or_site", "open_website", "open_youtube", "open_social", "close_browser_tab")
+            and module not in ("ai", "search", "launcher", "browser", "youtube")
+        )
+    ) and target_svc not in (SERVICE_EXCEL, SERVICE_WHATSAPP, SERVICE_EMAIL):
 
         GLOBAL_CONTEXT.set_active_platform("word")
         _active_social_platform = ""
@@ -966,6 +1316,9 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
 
         try:
             ok, msg, extra_data = WORD_DIALOGUE_MANAGER.handle_user_input(clean_cmd, broadcast_fn=broadcast_event)
+            if intent == "word_close" or extra_data.get("word_closed"):
+                GLOBAL_CONTEXT.set_active_platform("")
+                SERVICE_MANAGER.switch_service(SERVICE_AI_ASSISTANT, reason="Microsoft Word closed")
             speak_and_record(clean_cmd, msg, extra=extra_data if extra_data else None)
             return ok, msg
 

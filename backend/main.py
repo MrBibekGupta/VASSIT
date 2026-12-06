@@ -160,12 +160,14 @@ _SERVER_START_TIME = time.time()
 async def lifespan(app: FastAPI):
     # Duplicate instance detection: If another healthy VA Assist backend already owns port 8000,
     # suppress duplicate MongoDB connections, VoiceService worker threads, and bridge binding.
+    # Ignore our own parent process (e.g. Uvicorn reloader owning the shared listening socket).
     is_duplicate = False
     try:
         import psutil
         my_pid = os.getpid()
+        parent_pid = psutil.Process(my_pid).ppid()
         for conn in psutil.net_connections(kind="tcp"):
-            if conn.status == "LISTEN" and conn.laddr.port == 8000 and conn.pid != my_pid:
+            if conn.status == "LISTEN" and conn.laddr.port == 8000 and conn.pid not in {my_pid, parent_pid}:
                 if is_va_assist_backend_healthy(8000):
                     is_duplicate = True
                     break
@@ -182,6 +184,11 @@ async def lifespan(app: FastAPI):
 
     from . import extension_bridge
     extension_bridge.BRIDGE.set_loop(manager.loop)
+
+    if os.getenv("VA_ASSIST_TESTING", "").strip() == "1":
+        dispatcher.set_broadcast_callback(manager.broadcast_sync)
+        yield
+        return
 
     dispatcher.set_broadcast_callback(manager.broadcast_sync)
     dispatcher.set_db_saver(_save_to_mongodb_direct)
@@ -587,7 +594,15 @@ def test_extension_action(payload: Dict[str, Any]):
     """Send arbitrary command to extension bridge for test verification."""
     from . import extension_bridge
     action = payload.get("action", "video_action")
-    params = payload.get("params", {})
+    params = dict(payload.get("params") or {})
+    if action == "social_action" and "payload" not in params:
+        extra = {k: v for k, v in params.items() if k not in {"platform", "action"}}
+        if extra:
+            params = {
+                "platform": params.get("platform", ""),
+                "action": params.get("action", ""),
+                "payload": extra,
+            }
     return extension_bridge.BRIDGE.send_command_sync(action, params)
 
 
@@ -777,8 +792,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Start VA Assist Backend API Server")
     parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind")
     parser.add_argument("--port", type=int, default=8000, help="Port to bind")
-    parser.add_argument("--no-reload", action="store_true", help="Disable auto-reload")
+    parser.add_argument("--reload", action="store_true", help="Enable auto-reload (development only)")
+    parser.add_argument("--no-reload", action="store_true", help="Disable auto-reload (default)")
     args = parser.parse_args()
-    run_server(host=args.host, port=args.port, reload=not args.no_reload)
+    use_reload = bool(args.reload and not args.no_reload)
+    run_server(host=args.host, port=args.port, reload=use_reload)
 
 

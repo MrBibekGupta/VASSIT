@@ -8,8 +8,9 @@ speech recognition, command dispatching and frontend status updates.
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
-from typing import Optional, Callable, Dict, Any
+from typing import Optional, Callable, Dict, Any, Set, Tuple
 
 # Ensure backend package context
 _current_dir = Path(__file__).resolve().parent
@@ -27,6 +28,93 @@ if not __package__:
 from . import voice_assistant_test as vat
 from . import dispatcher
 from .terminal_logger import TERMINAL_LOGGER
+
+
+class SpeechTranscriptionCoordinator:
+    """Single-owner coordinator for speech recognition sessions and draft deduplication."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.session_id: str = ""
+        self.finalized: bool = True
+        self.next_result_index: int = 0
+        self.processed_events: Set[Tuple[str, int]] = set()
+        self.interim_preview: str = ""
+        self.committed_segments: list[str] = []
+
+    def start_session(self, purpose: str = "general") -> str:
+        with self._lock:
+            self.session_id = f"speech-{uuid.uuid4().hex[:8]}"
+            self.finalized = False
+            self.next_result_index = 0
+            self.processed_events.clear()
+            self.interim_preview = ""
+            self.committed_segments = []
+            print(f"[SPEECH][SESSION] Session started (session_id={self.session_id}, purpose={purpose})")
+            return self.session_id
+
+    def handle_transcript_event(
+        self,
+        text: str,
+        *,
+        is_final: bool = True,
+        session_id: Optional[str] = None,
+        result_index: Optional[int] = None,
+    ) -> Tuple[bool, str]:
+        """Process an interim or final speech event; only unique finalized segments are accepted."""
+        clean = (text or "").strip()
+        with self._lock:
+            if not self.session_id or self.finalized:
+                self.session_id = f"speech-{uuid.uuid4().hex[:8]}"
+                self.finalized = False
+                self.next_result_index = 0
+                self.processed_events.clear()
+                self.interim_preview = ""
+                self.committed_segments = []
+                print(f"[SPEECH][SESSION] Session started (session_id={self.session_id})")
+
+            sid = session_id or self.session_id
+            if not is_final:
+                idx = result_index if result_index is not None else self.next_result_index
+                self.interim_preview = clean
+                print(f"[SPEECH][INTERIM] Temporary transcript received (session_id={sid}, result_index={idx})")
+                return False, clean
+
+            if result_index is None:
+                idx = self.next_result_index
+                self.next_result_index += 1
+            else:
+                idx = int(result_index)
+                if idx >= self.next_result_index:
+                    self.next_result_index = idx + 1
+
+            print(f"[SPEECH][FINAL] Final transcript received (session_id={sid}, result_index={idx})")
+            if not clean:
+                return False, ""
+
+            event_key = (sid, idx)
+            if event_key in self.processed_events:
+                print(f"[SPEECH][DEDUP] Duplicate event ignored (session_id={sid}, result_index={idx})")
+                return False, ""
+
+            self.processed_events.add(event_key)
+            self.interim_preview = ""
+            self.committed_segments.append(clean)
+            print(f"[SPEECH][FINAL] Segment accepted (session_id={sid}, result_index={idx})")
+            print(f"[SPEECH][DRAFT] Text appended once (session_id={sid}, result_index={idx})")
+            return True, clean
+
+    def finalize_session(self, session_id: Optional[str] = None) -> str:
+        with self._lock:
+            sid = session_id or self.session_id or "none"
+            self.finalized = True
+            self.interim_preview = ""
+            joined = " ".join(s for s in self.committed_segments if s).strip()
+            print(f"[SPEECH][SESSION] Session finalized (session_id={sid}, segments={len(self.committed_segments)})")
+            return joined
+
+
+SPEECH_COORDINATOR = SpeechTranscriptionCoordinator()
 
 
 class VoiceService:
@@ -259,8 +347,20 @@ class VoiceService:
                         },
                     )
 
+                    _in_post_dictation = False
+                    try:
+                        from .browser_modules.social_media import social_media as _sm_mod
+                        _in_post_dictation = bool(
+                            getattr(_sm_mod, "_post_draft_state", "idle") == "awaiting_content"
+                            and getattr(_sm_mod, "_post_draft_data", {}).get("dictating")
+                            and (getattr(_sm_mod, "_post_draft_data", {}).get("content") or "").strip()
+                        )
+                    except Exception:
+                        _in_post_dictation = False
+
                     command = vat.listen_for_command(
                         should_stop_fn=self._should_stop,
+                        start_timeout_seconds=2.0 if _in_post_dictation else None,
                     )
 
                     if self._should_stop():
@@ -270,9 +370,43 @@ class VoiceService:
                     if not command or not command.strip():
                         print("[VOICE DIAGNOSTIC] NO_SPEECH_DETECTED")
 
+                        if _in_post_dictation:
+                            try:
+                                from .browser_modules.social_media import social_media as _sm_mod
+                                ok_fin, fin_msg = _sm_mod.finalize_post_dictation_on_speech_end()
+                                if ok_fin and fin_msg:
+                                    dispatcher.speak_and_record("", fin_msg)
+                                    silence_turns = 0
+                                    active_conversation = True
+                                    continue
+                            except Exception:
+                                pass
+
+                        try:
+                            from .browser_modules.social_media import social_media as _sm_msg_mod
+                            if getattr(_sm_msg_mod, "_message_state", "idle") == "awaiting_text":
+                                ok_mfin, mfin_msg = _sm_msg_mod.finalize_message_dictation_on_speech_end()
+                                if ok_mfin and mfin_msg:
+                                    dispatcher.speak_and_record("", mfin_msg)
+                                    silence_turns = 0
+                                    active_conversation = True
+                                    continue
+                        except Exception:
+                            pass
+
                         silence_turns += 1
 
                         if silence_turns >= 2:
+                            try:
+                                from .browser_modules.social_media import social_media as _sm_mod
+                                ok_fin, fin_msg = _sm_mod.finalize_post_dictation_on_speech_end()
+                                if ok_fin and fin_msg:
+                                    dispatcher.speak_and_record("", fin_msg)
+                                    silence_turns = 0
+                                    active_conversation = True
+                                    continue
+                            except Exception:
+                                pass
                             TERMINAL_LOGGER.voice("Listening stopped (standby mode).")
                             print(
                                 "[VoiceService] No command detected. "
@@ -371,15 +505,14 @@ class VoiceService:
                         continue
 
                     # IMPORTANT:
-                    # execute_command() has already finished its TTS
-                    # before returning. Do not speak the response again.
-                    # Now return to listening.
+                    # execute_command() has already finished its TTS and broadcast
+                    # the assistant response before returning. Do not broadcast
+                    # assistantResponse again on the listening transition.
                     self.broadcast_state(
                         "listening",
                         "Ready for your next command.",
                         {
                             "userCommand": clean_cmd,
-                            "assistantResponse": self._last_response,
                             "handled": handled,
                             "mode": "conversation",
                         },

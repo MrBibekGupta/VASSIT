@@ -415,14 +415,18 @@ class LocalHeuristicProvider(BaseAIProvider):
         # 1. Multi-part requests (e.g. "how are you" + "tell me a joke")
         has_how_are_you = any(w in clean for w in ("how are you", "how are things", "kasto chha", "kasto cha"))
         has_joke = any(w in clean for w in ("tell me a joke", "tell a joke", "make me laugh", "say a joke", "joke"))
+        has_actionable_task = bool(re.search(
+            r"\b(?:post|upload|write|create|search|open|play|pause|mute|unmute|like|comment|share|send|message)\b",
+            clean,
+        ))
         if has_how_are_you and has_joke:
             return True, (
                 "I'm doing great, thank you for asking! And here's a joke for you: "
                 "Why do programmers prefer dark mode? Because light attracts bugs! 😄"
             )
 
-        # 2. Basic conversational greetings & status
-        if has_how_are_you:
+        # 2. Basic conversational greetings & status (never swallow actionable task intents)
+        if has_how_are_you and not has_actionable_task:
             return True, "I'm doing well, thank you for asking! How are you doing today, and how can I help you?"
 
         if any(p in clean for p in ("i am also doing good", "i'm also doing good", "i am doing good too", "doing good too", "i am also fine", "i am fine too", "doing well too")):
@@ -431,7 +435,9 @@ class LocalHeuristicProvider(BaseAIProvider):
         if any(w in clean for w in ("nice to meet you", "pleased to meet you", "glad to meet you")):
             return True, "Nice to meet you too! How can I assist you today?"
 
-        if clean in ("hello", "hi", "hey", "namaste", "नमस्ते", "hello maya", "hi maya") or any(clean.startswith(w) for w in ("hello ", "hi ", "hey ")):
+        if clean in ("hello", "hi", "hey", "namaste", "नमस्ते", "hello maya", "hi maya") or (
+            any(clean.startswith(w) for w in ("hello ", "hi ", "hey ")) and not has_actionable_task
+        ):
             return True, "Hello! I am right here and ready to help you. What would you like to talk about or work on?"
 
         if any(w in clean for w in ("who are you", "what is your name", "who made you")):

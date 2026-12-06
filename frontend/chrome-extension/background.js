@@ -232,7 +232,7 @@ async function connectWebSocket(forceUrl = null) {
         // Action Command from backend
         if (msg.id && msg.action) {
           logBridge("info", `Executing backend command '${msg.action}' (id=${msg.id})...`, msg.params);
-          const result = await handleBackendCommand(msg.action, msg.params || {});
+          const result = await handleBackendCommand(msg.action, msg.params || {}, msg.id);
           result.id = msg.id;
           result.sessionId = currentSession;
 
@@ -288,7 +288,7 @@ function scheduleReconnect() {
 /**
  * Handle incoming commands from backend
  */
-async function handleBackendCommand(action, params) {
+async function handleBackendCommand(action, params, requestId = "") {
   switch (action) {
     case "open_or_switch_tab":
       return await openOrSwitchTab(params.url, params.site);
@@ -321,7 +321,8 @@ async function handleBackendCommand(action, params) {
         type: "social_action",
         platform: params.platform,
         action: params.action,
-        payload: params.payload || {}
+        payload: params.payload || {},
+        requestId
       });
 
     case "navigate_history":
@@ -576,8 +577,55 @@ async function routeToContentScript(platform, message) {
     }
 
     // Send message to content script with retry/injection fallback
+    const reqId = message.requestId || "";
+    const isFbComposer = message.type === "social_action" && message.platform === "facebook" && (message.action === "open_composer" || message.action === "compose_post" || message.action === "close_composer");
+    if (isFbComposer) {
+      console.log("[FACEBOOK][COMPOSER] Request received", { requestId: reqId, platform: message.platform, action: message.action, tabId: targetTab.id });
+    }
     try {
       const response = await chrome.tabs.sendMessage(targetTab.id, message);
+      if (isFbComposer) {
+        console.log("[FACEBOOK][COMPOSER] Content script response", { requestId: reqId, response });
+      }
+      // If an older content.js is still alive in an open tab and returned Unsupported action,
+      // re-inject the latest content.js and retry once.
+      if (
+        response &&
+        response.success === false &&
+        typeof response.error === "string" &&
+        response.error.startsWith("Unsupported social action:")
+      ) {
+        if (isFbComposer) {
+          console.log("[FACEBOOK][COMPOSER] Unsupported action detected", { requestId: reqId, error: response.error });
+          console.log("[FACEBOOK][COMPOSER] Reinjection started", { requestId: reqId, tabId: targetTab.id });
+        }
+        logBridge("warn", `Stale content script detected on tab ${targetTab.id} for ${message.action}; re-injecting content.js`);
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId: targetTab.id },
+            files: ["content.js"]
+          });
+        } catch (reinjErr) {
+          if (isFbComposer) {
+            console.log("[FACEBOOK][COMPOSER] Reinjection failed", { requestId: reqId, error: reinjErr.message });
+          }
+          return { success: false, state_verified: false, error: `Content script reinjection failed: ${reinjErr.message}`, message: `Could not update the Facebook tab script: ${reinjErr.message}` };
+        }
+        if (isFbComposer) {
+          console.log("[FACEBOOK][COMPOSER] Reinjection completed", { requestId: reqId, tabId: targetTab.id });
+          console.log("[FACEBOOK][COMPOSER] Retry started", { requestId: reqId, tabId: targetTab.id, action: message.action });
+        }
+        await new Promise(r => setTimeout(r, 300));
+        const freshResp = await chrome.tabs.sendMessage(targetTab.id, message);
+        if (isFbComposer) {
+          console.log("[FACEBOOK][COMPOSER] Retry response", { requestId: reqId, response: freshResp });
+          console.log("[FACEBOOK][COMPOSER] Final verification", { requestId: reqId, success: Boolean(freshResp?.success), verified: Boolean(freshResp?.state_verified) });
+        }
+        return freshResp || { success: false, state_verified: false, error: "Empty response after retry." };
+      }
+      if (isFbComposer) {
+        console.log("[FACEBOOK][COMPOSER] Final verification", { requestId: reqId, success: Boolean(response?.success), verified: Boolean(response?.state_verified) });
+      }
       return response || { success: true };
     } catch (sendErr) {
       // Content script may not be loaded on page yet

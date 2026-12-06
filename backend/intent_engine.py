@@ -124,14 +124,20 @@ def extract_org_query(command: str) -> Optional[Dict[str, Any]]:
             return {"intent": "org_website", "module": "website_info", "org": final_org, "confidence": 0.98}
 
     # 5. Search Organization / College / Hospital
+    # Only intercept explicit organization-info / detail queries (e.g. "tell me about PCPS College",
+    # "information about Kathmandu University"), NOT generic web searches like "Search for PCPS College".
     if has_explicit_org:
-        if any(w in cmd for w in ("search", "find", "look up", "tell me about", "about", "खोज्नुहोस्", "बारे")) or cmd.startswith("search for ") or cmd.startswith("search "):
+        is_explicit_org_info = (
+            any(w in cmd for w in ("tell me about", "information about", "details about", "college details", "hospital details", "organization details", "बारेमा", "बारे"))
+            or cmd.startswith("about ")
+        )
+        if is_explicit_org_info:
             org = re.sub(
-                r"^(?:please\s+)?(?:search(?:\s+for)?|find|look\s+up|tell\s+me\s+about|information\s+about|about)\s+",
+                r"^(?:please\s+)?(?:tell\s+me\s+about|information\s+about|details\s+about|about)\s+",
                 "",
                 cmd,
             ).strip()
-            org = re.sub(r"\s*(?:खोज्नुहोस्|को\s+बारेमा|बारेमा\s+बताउनुहोस्)$", "", org).strip()
+            org = re.sub(r"\s*(?:खोज्नुहोस्|को\s+बारेमा|बारेमा\s+बताउनुहोस्|details)$", "", org).strip()
             return {"intent": "org_search", "module": "website_info", "org": org or cmd, "confidence": 0.98}
 
     return None
@@ -376,6 +382,40 @@ class IntentEngine:
         if command in TAB_CLOSE_PHRASES or m_close_tab:
             return {"intent": "close_browser_tab", "module": "browser", "confidence": 1.0}
 
+        # 2c-bis. Global Close & Task Cancellation (Works across all platforms, apps & workflows)
+        if command in {
+            "stop what you're doing", "stop what you are doing",
+            "cancel this task", "cancel the task", "cancel current task",
+            "cancel active task", "abort task",
+        }:
+            return {"intent": "global_close", "module": "system", "target": "active_task", "confidence": 1.0}
+
+        if command in {"close it", "close this"}:
+            return {"intent": "global_close", "module": "system", "target": "contextual", "confidence": 0.99}
+
+        m_global_close = re.match(
+            r"^(?:please\s+)?(?:close|exit|quit)\s+(?:the\s+|this\s+|my\s+|current\s+)?(.+?)$",
+            command,
+            re.I,
+        )
+        if m_global_close:
+            raw_close_target = re.sub(r"\s+completely$", "", m_global_close.group(1).strip().rstrip(".,?!;:'\"")).strip()
+            # Never hijack reading/speech stop, comment closing, or VA Assist shutdown
+            if raw_close_target not in {"reading", "speech", "comments", "comment", "comment box", "comment section"} and "va assist" not in raw_close_target:
+                if raw_close_target in {"video", "reel", "reels", "short", "shorts", "player", "media player"}:
+                    return {"intent": "global_close", "module": "system", "target": "media_player", "confidence": 0.99}
+                if raw_close_target in {"website", "site", "page", "webpage"}:
+                    return {"intent": "global_close", "module": "system", "target": "browser_tab", "confidence": 0.99}
+                if raw_close_target in {"word", "microsoft word", "ms word", "document", "word document"}:
+                    return {"intent": "global_close", "module": "system", "target": "word", "confidence": 0.99}
+                if raw_close_target in {"excel", "microsoft excel", "ms excel", "spreadsheet", "workbook"}:
+                    return {"intent": "global_close", "module": "system", "target": "excel", "confidence": 0.99}
+                if raw_close_target in {"current window", "window"}:
+                    return {"intent": "global_close", "module": "system", "target": "window", "confidence": 0.99}
+                if raw_close_target in {"application", "app", "program"}:
+                    return {"intent": "global_close", "module": "system", "target": "application", "confidence": 0.99}
+                return {"intent": "global_close", "module": "system", "target": raw_close_target, "confidence": 0.98}
+
         # 2d. Reading Flow Controls (Must precede generic interruption check)
         if command in {"pause reading", "pause read"}:
             return {"intent": "control_reading", "module": "reading", "action": "pause", "confidence": 1.0}
@@ -527,6 +567,56 @@ class IntentEngine:
             self.context.set_active_platform(plat)
             return {"intent": "open_social", "module": "social", "platform": plat, "confidence": 1.0}
 
+        m_open_social_home = re.match(
+            r"^(?:please\s+)?(?:(?:facebook|fb|instagram|insta|tiktok|youtube)\s+)?(?:open|launch|go\s+to|visit|return\s+to|go\s+back\s+to)\s+(?:the\s+|my\s+)?(facebook|fb|instagram|insta|tiktok|youtube)(?:\s+(?:home\s*page|homepage|home|feed))?$",
+            command,
+            re.I,
+        )
+        if m_open_social_home:
+            raw_p = m_open_social_home.group(1).lower().strip()
+            plat = {"fb": "facebook", "insta": "instagram"}.get(raw_p, raw_p)
+            self.context.set_active_platform(plat)
+            return {"intent": "open_social", "module": "social", "platform": plat, "confidence": 1.0}
+
+        if command in {
+            "show my facebook feed", "open facebook home", "go to facebook homepage",
+            "return to facebook home", "go back to facebook homepage",
+            "go to homepage", "open home", "open homepage",
+        } and (
+            "facebook" in command or self.context.active_platform == "facebook"
+        ):
+            self.context.set_active_platform("facebook")
+            return {"intent": "open_social", "module": "social", "platform": "facebook", "confidence": 1.0}
+
+        # Facebook Notifications, Profile & Previous Posts (must precede web_search / AI fallback)
+        if re.match(
+            r"^(?:please\s+)?(?:(?:check|open|read|show|view|what\s+are)\s+(?:my\s+)?(?:latest\s+)?(?:facebook\s+|fb\s+)?(?:notifications?|alerts?))$",
+            command,
+            re.I,
+        ) or command in {
+            "check notifications", "open notifications", "open facebook notifications",
+            "read notifications", "show my notifications", "what are my latest notifications",
+            "check my facebook alerts", "check my notifications", "open my notifications",
+            "show notifications",
+        }:
+            self.context.set_active_platform("facebook")
+            return {"intent": "social_video_control", "module": "social", "platform": "facebook", "command": raw_command, "confidence": 0.99}
+
+        if command in {
+            "open my profile", "go to my profile", "show my facebook profile",
+            "view my posts", "open profile", "open the profile",
+            "read my previous post", "check my previous post", "read my latest post",
+            "what did i post last", "show my recent posts",
+            "close comment box", "close the comment box", "close the comment section",
+            "close comments", "close the comments", "exit comments", "exit comment box",
+            "hide comments", "hide the comment box", "go back from comments",
+            "leave the comment section", "finish commenting", "i'm done commenting",
+            "im done commenting", "close this comment window", "dismiss comments",
+            "return to the video", "done with comments",
+        }:
+            plat_cb = self.context.active_platform if self.context.active_platform in {"facebook", "instagram", "tiktok", "youtube"} else "facebook"
+            return {"intent": "social_video_control", "module": "social", "platform": plat_cb, "command": raw_command, "confidence": 0.99}
+
         if command in {"open facebook", "फेसबुक खोल्नुहोस्", "open fb", "launch facebook", "go to facebook"}:
             self.context.set_active_platform("facebook")
             return {"intent": "open_social", "module": "social", "platform": "facebook", "confidence": 1.0}
@@ -549,9 +639,28 @@ class IntentEngine:
                 getattr(_sm_mod, "_comment_state", "idle") != "idle"
                 or getattr(_sm_mod, "_message_state", "idle") != "idle"
                 or getattr(_sm_mod, "_upload_state", "idle") != "idle"
+                or getattr(_sm_mod, "_post_draft_state", "idle") != "idle"
+                or getattr(_sm_mod, "_reel_share_state", "idle") not in ("idle", "completed", "cancelled", "failed")
+                or getattr(_sm_mod, "_msg_platform_pending", {}).get("active", False)
                 or getattr(_sm_mod, "_pending_social_confirm", None) is not None
             )
-            if has_active_social_flow and not any(w in command for w in ("whatsapp", "word", "excel", "gmail")):
+            is_explicit_escape_or_nav = (
+                bool(re.match(
+                    r"^(?:please\s+)?(?:open|go\s+to|go\s+back|return\s+to|switch\s+to|launch|visit|play|pause|stop|resume|mute|unmute|next|previous|prev|skip|like|unlike|close|exit|quit|search|cancel|discard|hide|leave|finish|dismiss|abort|check|read|show|view)\b",
+                    command,
+                ))
+                or command in {
+                    "sound on", "sound off", "don't publish", "dont publish",
+                    "forget this draft", "forget the draft", "forget this",
+                    "never mind", "i changed my mind", "i'm done commenting",
+                    "im done commenting", "done with comments", "don't send it",
+                    "dont send it", "do not send", "don't post that", "dont post that",
+                    "keep it as a draft",
+                }
+                or bool(re.search(r"\b(?:write|create|make|compose|draft)\s+(?:a|an|one|new|some)?\s*post\b", command))
+                or bool(re.match(r"^(?:facebook|fb|instagram|insta|tiktok|youtube)\s+(?:open|launch|go\s+to)\b", command))
+            )
+            if has_active_social_flow and not is_explicit_escape_or_nav and not any(w in command for w in ("whatsapp", "word", "excel", "gmail")):
                 return {
                     "intent": "social_video_control",
                     "module": "social",
@@ -590,7 +699,9 @@ class IntentEngine:
             "read video title", "what is the video title", "video title", "tell me the video title",
             "open video", "play video", "watch video", "open reels", "watch reels", "show reels", "start reels",
             "open shorts", "watch shorts", "show shorts", "tiktok for you", "tiktok for you page",
-            "open comments", "open the comments", "show comments", "view comments", "comment box", "close video", "close player",
+            "open comments", "open the comments", "show comments", "view comments", "comment box",
+            "open comment box", "open the comment box", "open comment section", "open the comment section",
+            "close video", "close player",
             "भिडियो चलाउनुहोस्", "भिडियो रोक्नुहोस्", "अर्को भिडियो देखाउनुहोस्", "अघिल्लो भिडियो चलाउ",
             "भिडियो लाइक गर्नुहोस्", "लाइक गर", "आवाज बन्द गर्नुहोस्", "आवाज खोल्नुहोस्", "म्यूट गर", "अनम्यूट गर",
             "रिल्स खोल्नुहोस्", "सर्ट्स खोल्नुहोस्", "भिडियो खोल्नुहोस्",
@@ -609,6 +720,7 @@ class IntentEngine:
                 or re.search(r"\b(?:sound|audio)\s+(?:on|off)\b", command)
                 or re.search(r"\b(?:play|pause|resume|freeze|stop)(?!\s+(?:the\s+|this\s+|current\s+)?(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b)(?:\s+(?:the|this|playing)?)?(?:\s+video)?\b", command)
                 or re.search(r"\b(?:open|watch|show)(?!\s+(?:the\s+|this\s+|current\s+)?(?:first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b)\s+(?:the\s+)?(?:reels?|shorts?|video|videos)\b", command)
+                or re.search(r"\b(?:open|show|view)\s+(?:the\s+)?comment(?:\s*box|\s*section|s)?\b", command)
             )
         ):
             return {
@@ -651,19 +763,82 @@ class IntentEngine:
         }
         is_social_plat_active = self.context.active_platform in {"facebook", "instagram", "tiktok"}
         has_social_plat_word = any(re.search(r"\b" + p + r"\b", command) for p in ("facebook", "instagram", "tiktok", "insta", "fb"))
+        # Strip leading conversational greeting prefixes so actionable intents like
+        # "Hey how are I want to post this" or "Hello, write one post" are not swallowed as greetings.
+        cmd_no_greet = re.sub(
+            r"^(?:(?:hey|hi|hello|namaste|ok|okay|alright|so|well)\b[\s,]*)*(?:how\s+are(?:\s+you)?(?:\s+doing)?\b[\s,?!]*)?",
+            "",
+            command,
+        ).strip()
+        is_post_creation_cmd = bool(re.search(
+            r"\b(?:write|create|make|compose|draft)\s+(?:a|an|one|new|some)?\s*post\b|\b(?:i\s+want\s+to\s+(?:write|create|make|compose\s+a\s+)?post(?:\s+this)?|post\s+this)\b",
+            cmd_no_greet or command,
+        ))
+        is_reel_share_cmd = bool(re.search(
+            r"\b(?:share|send)\s+(?:this|the\s+current|current|the)?\s*(?:facebook|instagram|tiktok|whatsapp)?\s*(?:reels?|video|post|this)?(?:\s+(?:on|in)\s+(?:facebook|instagram|tiktok|whatsapp|(?:the\s+)?(?:message\s*box|messenger|messages|chat|inbox)))?(?:\s+(?:with|to)\s+.+)?$",
+            cmd_no_greet or command,
+        )) and any(w in (cmd_no_greet or command) for w in ("reel", "reels", "video", "post", "friend", "someone", "share this", "send this", "message box", "messenger"))
+        is_recipient_select_cmd = bool(re.search(
+            r"^(?:send\s+(?:it\s+)?to|select|choose)\s+(?:the\s+)?(?:number\s+)?(?:\d+|first|second|third|1st|2nd|3rd|[a-z][a-z0-9_\s]{1,25})(?:\s+(?:person|conversation|chat|one))?$",
+            command,
+        ))
+        is_unified_msg_cmd = (
+            command in {
+                "open messenger", "open instagram messages", "open tiktok messages",
+                "open message box", "open the message box", "i want to message someone",
+                "show my recent conversations", "show recent conversations",
+                "read my recent conversations", "read recent conversations",
+                "list my recent conversations", "list recent conversations",
+                "which platform am i using", "change the recipient", "change the message",
+                "read the message before sending", "confirm and send", "start a new message",
+                "reply to the latest message", "reply to the latest instagram message",
+            }
+            or bool(re.search(r"^(?:open\s+messenger\s+and\s+message|dm\s+|find\s+.+\s+in\s+messenger|reply\s+to\s+)", command))
+            or (
+                bool(re.search(r"^(?:send\s+(?:a\s+)?message\s+to|message)\s+", command))
+                and not any(w in command for w in ("whatsapp", "facebook", "instagram", "tiktok", "messenger"))
+                and self.context.active_platform not in ("whatsapp", "facebook", "instagram", "tiktok")
+            )
+        )
+        is_post_discovery_cmd = (
+            bool(re.search(
+                r"\b(?:find|locate|show(?:\s+me)?|read|open|get|check)\s+(?:my\s+|the\s+)?"
+                r"(?:(?:first|second|third|latest|last|previous|next|current|recent|visible|1st|2nd|3rd|that)\s+)*"
+                r"(?:(?:vassist|va\s*assist|regression|test|testing|facebook)\s+)*posts?\b",
+                command,
+            ))
+            or command in {
+                "open that post", "read that post", "show that post",
+                "read a visible post", "read the next post", "read next post",
+                "read the previous post", "read previous post", "read the current post",
+                "open the profile", "open my profile",
+                "open notifications", "open my notifications", "show notifications",
+                "check notifications", "open facebook notifications",
+                "cancel comment", "cancel the comment", "cancel my comment",
+                "discard comment", "discard the comment", "cancel commenting",
+                "cancel sharing", "cancel share",
+            }
+        )
         is_social_ext = (
             command in SOCIAL_EXTENDED_PHRASES
+            or is_post_creation_cmd
+            or is_post_discovery_cmd
+            or is_reel_share_cmd
+            or is_recipient_select_cmd
+            or is_unified_msg_cmd
             or (is_social_plat_active and command == "cancel")
             or bool(re.search(r"\b(?:repost|reposted|unrepost|follow|unfollow)\b", command))
             or bool(re.search(r"\breply\s+to\s+(?:the\s+)?(?:first|second|third|1st|2nd|3rd|\d+)\s+comment\b", command))
-            or bool(re.search(r"^(?:comment|write a comment saying|tell them)\b", command))
+            or bool(re.search(r"^(?:comment|write\s+(?:a\s+)?comment(?:\s+saying)?|add\s+(?:a\s+)?comment(?:\s+saying)?|post\s+(?:a\s+)?comment(?:\s+saying)?|tell\s+them)\b", command))
             or bool(re.search(r"\b(?:upload|post)\s+(?:a\s+video|this(?:\s+video)?)\s+(?:on|to|in)\s+(?:facebook|instagram|tiktok)\b", command))
             or bool(re.search(r"\b(?:open|go to)\s+(?:my\s+)?(?:facebook|instagram|tiktok)\s+(?:feed|reels|for you|inbox|messages)\b", command))
             or (has_social_plat_word and any(w in command for w in ("search", "message", "dm", "inbox", "upload", "post", "profile", "reels", "for you")))
             or (is_social_plat_active and bool(re.match(r"^(?:search|find)\s+(?!google\b|the web\b|web\b|more results\b|similar websites\b)", command)))
-            or (is_social_plat_active and bool(re.match(r"^(?:message|send a message to|tell)\s+", command)))
+            or (is_social_plat_active and bool(re.match(r"^(?:i\s+want\s+to\s+)?(?:message|send\s+(?:a\s+)?message\s+to|tell)\s+", command)))
         )
         if is_social_ext and "whatsapp" not in command:
+            if self.context.active_platform == "facebook" or "facebook" in command or "messenger" in command:
+                print(f"[FACEBOOK][INTENT] command={command!r} -> module=social intent=social_video_control platform={self.context.active_platform}")
             return {
                 "intent": "social_video_control",
                 "module": "social",
@@ -1065,7 +1240,7 @@ class IntentEngine:
                     q_yt = (m_yt_s.group(1) if m_yt_s else m_yt_s2.group(1)).strip()
                     return {"intent": "youtube_search", "module": "youtube", "query": q_yt, "confidence": 0.95}
 
-            if command in {"open youtube", "launch youtube", "go to youtube", "युट्युब खोल्नुहोस्"}:
+            if command in {"open youtube", "launch youtube", "go to youtube", "open youtube homepage", "open youtube home page", "go to youtube homepage", "go to youtube home", "युट्युब खोल्नुहोस्"}:
                 self.context.set_active_platform("youtube")
                 return {"intent": "open_youtube", "module": "youtube", "confidence": 1.0}
 
@@ -1111,6 +1286,19 @@ class IntentEngine:
                 return {"intent": "youtube_start_upload", "module": "youtube", "confidence": 0.95}
 
         # 8. Microsoft Word Intent Routing
+        # Global File Explorer & Close Word commands must never be swallowed by Word dictation
+        if command in {
+            "open file explorer", "open file folders", "open file folder",
+            "open files", "open folders", "open explorer", "launch file explorer",
+        }:
+            return {"intent": "open_app_or_site", "module": "launcher", "target": "file explorer", "confidence": 0.99}
+
+        if command in {
+            "close word", "close microsoft word", "close ms word",
+            "exit word", "exit microsoft word", "quit word", "quit microsoft word",
+        }:
+            return {"intent": "word_close", "module": "word", "confidence": 0.99}
+
         is_word_active = (self.context.active_platform == "word")
         try:
             from .service_manager import SERVICE_MANAGER, SERVICE_WORD
@@ -1122,9 +1310,14 @@ class IntentEngine:
         word_keywords = (
             "word", "document", "डकुमेन्ट", "असाइनमेन्ट", "type my assignment",
             "dictate", "dictation", "paragraph", "heading", "bold", "italic",
-            "underline", "proofread", "paraphrase", "write something", "report"
+            "underline", "proofread", "paraphrase", "write something", "report",
+            "polished mode", "professional mode", "verbatim mode"
         )
-        if any(w in command for w in word_keywords) or is_word_active:
+        is_non_word_app_cmd = bool(re.match(
+            r"^(?:please\s+)?(?:open|launch|go\s+to|switch\s+to|search|close\s+(?:tab|browser))\b",
+            command,
+        )) and not any(w in command for w in ("word", "document", "existing", "new document", "blank document"))
+        if any(w in command for w in word_keywords) or (is_word_active and not is_non_word_app_cmd):
             if any(command == p for p in (
                 "open word", "launch word", "open microsoft word", "वर्ड खोल्नुहोस्",
                 "create new word document", "new word file", "create document",
@@ -1319,6 +1512,7 @@ class IntentEngine:
         is_search_query = (
             bool(re.match(r"^(?:please\s+)?(?:search(?:\s+for)?|look\s+up|browse(?:\s+for)?)\s*", command))
             and not any(command.startswith(p) for p in ("find contact", "search contact", "search whatsapp", "search in whatsapp", "search chat"))
+            and not bool(re.match(r"^(?:find|search)\s+.+\s+on\s+whatsapp$", command))
         )
 
         whatsapp_keywords = ("whatsapp", "ह्वाट्सएप")
@@ -1329,10 +1523,6 @@ class IntentEngine:
                 has_whatsapp_word
                 or self.context.active_platform == "whatsapp"
                 or is_whatsapp_active
-                or command.startswith("send message to")
-                or command.startswith("send a message to")
-                or command.startswith("i want to send message to")
-                or command.startswith("i want to send a message to")
                 or bool(re.search(r"^open\s+.+\s+(?:message\s*box|chat)$", command))
                 or bool(re.search(r"^open\s+(?:chat|message\s*box)\s+with\s+", command))
             )
@@ -1394,7 +1584,7 @@ class IntentEngine:
 
             # Search contact or open chat / message box
             m_wa_contact = re.search(
-                r"^(?:find\s+contact|search\s+contact|open\s+chat\s+with|chat\s+with|open\s+(?:the\s+)?(?:chat|message\s*box)\s+(?:with|for)\s+|open\s+([a-zA-Z0-9_\s]+?)\s+(?:message\s*box|chat)$)\s*(.*)",
+                r"^(?:find\s+contact|search\s+contact|open\s+chat\s+with|chat\s+with|open\s+(?:the\s+)?(?:chat|message\s*box)\s+(?:with|for)\s+|find\s+([a-zA-Z0-9_\s]+?)\s+on\s+whatsapp$|open\s+([a-zA-Z0-9_\s]+?)\s+(?:message\s*box|chat)$)\s*(.*)",
                 command,
             )
             if m_wa_contact:
@@ -1409,7 +1599,7 @@ class IntentEngine:
 
         # 12. Generic "open ..." → app or website routing
         m_open_generic = re.search(r"^(?:open|launch|start|run)\s+(?:the\s+)?(.+)", command)
-        if m_open_generic and not any(w in command for w in ("result", "link", "search", "headline")):
+        if m_open_generic and not any(w in command for w in ("result", "link", "search", "headline", "comment", "video", "reel", "short")):
             target = m_open_generic.group(1).strip()
             # Known web domains → open as website
             if re.search(r"\.(com|org|edu|np|net|io|gov|co)\b", target) or target.startswith("http"):
