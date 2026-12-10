@@ -47,7 +47,10 @@ class WordCommandInterpreter:
             return {"intent": "set_dictation_mode", "params": {"mode": "verbatim"}, "is_explicit_command": True, "raw_text": clean}
 
         if any(lower == p or lower.startswith(p) for p in (
-            "open word", "launch word", "open microsoft word", "start word",
+            "open word", "launch word", "open microsoft word", "start microsoft word",
+            "start word", "start ms word", "open ms word", "launch microsoft word", "launch ms word",
+            "open a new word document", "open new word document", "open a word document",
+            "create new word document", "create a new word document",
             "i want to write something", "let's create a document", "let us create a document",
             "i need to work on my report", "open my writing application",
             "वर्ड खोल्नुहोस्", "माइक्रोसफ्ट वर्ड खोल्नुहोस्", "डकुमेन्ट खोल्नुहोस्"
@@ -64,11 +67,29 @@ class WordCommandInterpreter:
         # -----------------------------------------------------------------
         # 2. Saving Instructions
         # -----------------------------------------------------------------
-        m_save_loc = re.match(r"^save(?:\s+(?:the\s+)?(?:document|file))?(?:\s+(?:in|to|into|on))?\s+(desktop|documents|downloads)$", lower)
+        if any(p in lower for p in (
+            "exit word mode", "stop working in word", "i don't want to work in word anymore",
+            "i dont want to work in word anymore", "leave word mode",
+        )):
+            return {"intent": "exit_word_mode", "params": {}, "is_explicit_command": True, "raw_text": clean}
+
+        m_save_loc = re.match(r"^save(?:\s+(?:the\s+|it\s+)?(?:document|file))?(?:\s+(?:in|to|into|on))?\s+(?:my\s+)?(desktop|documents|downloads)$", lower)
         if m_save_loc:
             return {"intent": "save_to_location", "params": {"folder": m_save_loc.group(1)}, "is_explicit_command": True, "raw_text": clean}
 
-        m_save_as = re.match(r"^(?:save\s+(?:the\s+)?(?:document|file)\s+as|save\s+as|save\s+with\s+name)\s+(.+)$", lower)
+        m_save_as_loc = re.match(
+            r"^save(?:\s+(?:it|the\s+document|the\s+file|document|file))?\s+(?:as|with\s+name)\s+(.+?)\s+(?:on|in|to|into)\s+(?:my\s+)?(desktop|documents|downloads)$",
+            lower,
+        )
+        if m_save_as_loc:
+            return {
+                "intent": "save_as",
+                "params": {"filename": m_save_as_loc.group(1).strip(), "folder": m_save_as_loc.group(2).strip()},
+                "is_explicit_command": True,
+                "raw_text": clean,
+            }
+
+        m_save_as = re.match(r"^(?:save\s+(?:(?:it|the\s+document|the\s+file|document|file)\s+)?as|save\s+with\s+name)\s+(.+)$", lower)
         if m_save_as:
             return {"intent": "save_as", "params": {"filename": m_save_as.group(1).strip()}, "is_explicit_command": True, "raw_text": clean}
 

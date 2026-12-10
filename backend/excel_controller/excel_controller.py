@@ -97,6 +97,8 @@ class ExcelController:
         self.sheet = self.workbook.ActiveSheet
         try:
             self.excel.Visible = True
+            from ..desktop.foreground_window import ensure_window_foreground_and_maximized, EXCEL_WINDOW_CLASS
+            ensure_window_foreground_and_maximized(EXCEL_WINDOW_CLASS, timeout=3.0)
         except Exception:
             pass
         return True
@@ -111,6 +113,8 @@ class ExcelController:
             self.sheet = self.workbook.ActiveSheet
             try:
                 self.excel.Visible = True
+                from ..desktop.foreground_window import ensure_window_foreground_and_maximized, EXCEL_WINDOW_CLASS
+                ensure_window_foreground_and_maximized(EXCEL_WINDOW_CLASS, timeout=2.0)
             except Exception:
                 pass
             return True

@@ -1,4 +1,16 @@
 
+"""
+VA Assist (VAssist) - Main FastAPI Backend Server
+=================================================
+This file is the central entry point for the VAssist Python API.
+It sets up:
+1. FastAPI application and CORS middleware for the React frontend.
+2. MongoDB connection for storing and retrieving conversation history.
+3. Background VoiceService for hands-free wake-word ("Hey Maya") and speech recognition.
+4. WebSocket bridges for real-time UI updates (/api/ws) and Chrome extension control (/api/extension/ws).
+5. REST API endpoints for health checks, conversations, voice control, and command execution.
+"""
+
 import json
 import os
 import time
@@ -478,8 +490,18 @@ class CommandRequest(BaseModel):
 
 @app.post("/api/command")
 def process_command_endpoint(payload: CommandRequest):
-    """Execute a text or typed voice command using the universal dispatcher."""
+    """
+    Execute a text or typed voice command using the universal dispatcher.
 
+    Args:
+        payload (CommandRequest): JSON body containing the user's command string.
+
+    Returns:
+        dict: Execution status, assistant response text, optional search results,
+              and the active conversation ID/title.
+    """
+
+    # Remove leading/trailing whitespace and reject empty commands
     cmd = payload.command.strip()
 
     if not cmd:

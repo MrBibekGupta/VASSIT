@@ -1,0 +1,51 @@
+"""Microsoft Notepad Desktop Integration for VAssist."""
+
+from .notepad_controller import (
+    NotepadController,
+    MockNotepadController,
+    NOTEPAD_CONTROLLER,
+    resolve_user_folder,
+    sanitize_filename,
+)
+from .notepad_dialogue_manager import (
+    NotepadDialogueManager,
+    NOTEPAD_DIALOGUE_MANAGER,
+    STATE_IDLE,
+    STATE_NOTEPAD_OPENING,
+    STATE_AWAITING_DOCUMENT_CHOICE,
+    STATE_NEW_TAB_CREATING,
+    STATE_READY_FOR_DICTATION,
+    STATE_DICTATING,
+    STATE_DICTATION_PAUSED,
+    STATE_AWAITING_SAVE_LOCATION,
+    STATE_AWAITING_FILENAME,
+    STATE_AWAITING_OVERWRITE_CONFIRM,
+    STATE_SAVING,
+    STATE_DOCUMENT_SAVED,
+    STATE_EXITING,
+    STATE_FAILED,
+)
+
+__all__ = [
+    "NotepadController",
+    "MockNotepadController",
+    "NOTEPAD_CONTROLLER",
+    "NotepadDialogueManager",
+    "NOTEPAD_DIALOGUE_MANAGER",
+    "resolve_user_folder",
+    "sanitize_filename",
+    "STATE_IDLE",
+    "STATE_NOTEPAD_OPENING",
+    "STATE_AWAITING_DOCUMENT_CHOICE",
+    "STATE_NEW_TAB_CREATING",
+    "STATE_READY_FOR_DICTATION",
+    "STATE_DICTATING",
+    "STATE_DICTATION_PAUSED",
+    "STATE_AWAITING_SAVE_LOCATION",
+    "STATE_AWAITING_FILENAME",
+    "STATE_AWAITING_OVERWRITE_CONFIRM",
+    "STATE_SAVING",
+    "STATE_DOCUMENT_SAVED",
+    "STATE_EXITING",
+    "STATE_FAILED",
+]

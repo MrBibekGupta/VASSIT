@@ -27,6 +27,7 @@ SERVICE_TIKTOK = "tiktok"
 SERVICE_YOUTUBE = "youtube"
 SERVICE_DOCUMENTS = "documents"
 SERVICE_WORD = "microsoft_word"
+SERVICE_NOTEPAD = "microsoft_notepad"
 SERVICE_EXCEL = "microsoft_excel"
 SERVICE_ACCESSIBILITY = "accessibility"
 SERVICE_AI_ASSISTANT = "ai_assistant"
@@ -44,6 +45,7 @@ ALL_SERVICES = [
     SERVICE_YOUTUBE,
     SERVICE_DOCUMENTS,
     SERVICE_WORD,
+    SERVICE_NOTEPAD,
     SERVICE_EXCEL,
     SERVICE_ACCESSIBILITY,
     SERVICE_WEBSITE_INFO,
@@ -58,6 +60,14 @@ SERVICE_METADATA = {
         "icon": "📝",
         "category": "productivity",
         "description": "Conversational writing assistant: create, dictate, format, edit, review, and save Word documents."
+    },
+    SERVICE_NOTEPAD: {
+        "id": SERVICE_NOTEPAD,
+        "name": "Microsoft Notepad Assistant",
+        "short_name": "Microsoft Notepad",
+        "icon": "🗒️",
+        "category": "productivity",
+        "description": "Voice-controlled Windows Notepad: open tabs, dictate text, and save .txt files."
     },
     SERVICE_EXCEL: {
         "id": SERVICE_EXCEL,
@@ -345,7 +355,8 @@ class ActiveServiceManager:
                 "screen": SERVICE_ACCESSIBILITY,
                 "ai": SERVICE_AI_ASSISTANT,
                 "assistant": SERVICE_AI_ASSISTANT,
-                "notepad": SERVICE_COMPUTER_CONTROL,
+                "notepad": SERVICE_NOTEPAD,
+                "microsoft_notepad": SERVICE_NOTEPAD,
                 "calc": SERVICE_COMPUTER_CONTROL,
                 "calculator": SERVICE_COMPUTER_CONTROL,
                 "website_info": SERVICE_WEBSITE_INFO,
@@ -579,6 +590,7 @@ class GlobalIntentRouter:
             preserve = (
                 (current_service == SERVICE_EMAIL and self._is_email_composing())
                 or (current_service in (SERVICE_WORD, SERVICE_DOCUMENTS) and self._is_word_active())
+                or (current_service == SERVICE_NOTEPAD and self._is_notepad_active())
                 or (current_service in (SERVICE_EXCEL, SERVICE_DOCUMENTS) and self._is_excel_active())
                 or (current_service == SERVICE_WHATSAPP and self._is_whatsapp_active())
             )
@@ -617,6 +629,7 @@ class GlobalIntentRouter:
             preserve = (
                 (current_service == SERVICE_EMAIL and self._is_email_composing())
                 or (current_service in (SERVICE_WORD, SERVICE_DOCUMENTS) and self._is_word_active())
+                or (current_service == SERVICE_NOTEPAD and self._is_notepad_active())
                 or (current_service in (SERVICE_EXCEL, SERVICE_DOCUMENTS) and self._is_excel_active())
                 or (current_service == SERVICE_WHATSAPP and self._is_whatsapp_active())
             )
@@ -686,15 +699,25 @@ class GlobalIntentRouter:
 
     def _detect_explicit_service_request(self, cmd: str, classified: Dict[str, Any]) -> Optional[str]:
         """Detect explicit user requests to open, switch to, or launch a different service."""
+        # 0. Microsoft Notepad
+        notepad_patterns = [
+            "open notepad", "launch notepad", "start notepad",
+            "open microsoft notepad", "start a new notepad session",
+            "नोटप्याड खोल्नुहोस्",
+        ]
+        if any(cmd.startswith(p) or cmd == p for p in notepad_patterns) or re.search(
+            r"\b(?:open|launch|start|run)\s+(?:microsoft\s+)?notepad\b", cmd
+        ):
+            return SERVICE_NOTEPAD
+
         # 1. Computer Control (Local Windows Apps)
         app_patterns = [
-            "open notepad", "launch notepad", "start notepad",
             "open calculator", "launch calculator", "open calc",
             "open terminal", "open command prompt", "open cmd",
             "open paint", "open explorer", "open file explorer",
-            "नोटप्याड खोल्नुहोस्", "क्यालकुलेटर खोल्नुहोस्",
+            "क्यालकुलेटर खोल्नुहोस्",
         ]
-        if any(cmd.startswith(p) or cmd == p for p in app_patterns) or re.search(r"\b(?:open|launch|start|run)\s+(?:notepad|calculator|calc|terminal|paint|cmd)\b", cmd):
+        if any(cmd.startswith(p) or cmd == p for p in app_patterns) or re.search(r"\b(?:open|launch|start|run)\s+(?:calculator|calc|terminal|paint|cmd)\b", cmd):
             return SERVICE_COMPUTER_CONTROL
 
         # 2. Email / Gmail
@@ -820,6 +843,11 @@ class GlobalIntentRouter:
                 "next page", "previous page", "more results", "search again",
             }
             if cmd in browser_continuations or classified.get("intent") in {"open_search_result", "search_more_results"}:
+                return True
+
+        # Notepad continuation
+        if service == SERVICE_NOTEPAD:
+            if classified.get("module") == "notepad" or self._is_notepad_active():
                 return True
 
         # Documents / Word / Excel continuation
@@ -950,6 +978,8 @@ class GlobalIntentRouter:
             "youtube": SERVICE_YOUTUBE,
             "word": SERVICE_WORD,
             "microsoft_word": SERVICE_WORD,
+            "notepad": SERVICE_NOTEPAD,
+            "microsoft_notepad": SERVICE_NOTEPAD,
             "excel": SERVICE_EXCEL,
             "microsoft_excel": SERVICE_EXCEL,
             "whatsapp": SERVICE_WHATSAPP,
@@ -975,6 +1005,14 @@ class GlobalIntentRouter:
         try:
             from .word_controller import WORD_SESSION_MANAGER, STATE_IDLE
             return WORD_SESSION_MANAGER.state != STATE_IDLE
+        except Exception:
+            return False
+
+    def _is_notepad_active(self) -> bool:
+        """Check if Microsoft Notepad has an active workflow."""
+        try:
+            from .notepad_controller import NOTEPAD_DIALOGUE_MANAGER, STATE_IDLE
+            return NOTEPAD_DIALOGUE_MANAGER.state != STATE_IDLE
         except Exception:
             return False
 

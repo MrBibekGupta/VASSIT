@@ -1,0 +1,127 @@
+"""
+Nepali Response Database
+========================
+Centralized repository of natural, polite, conversational Nepali responses
+for greetings, everyday conversation, loading states, successful execution,
+and failure handling.
+"""
+
+from typing import Dict
+
+# Conversational & Greeting Responses
+CONVERSATION_RESPONSES: Dict[str, str] = {
+    "greeting_namaste": "नमस्ते, सन्चै हुनुहुन्छ?",
+    "greeting_morning": "शुभ प्रभात! आज म तपाईंलाई के सहयोग गर्न सक्छु?",
+    "greeting_night": "शुभ रात्री! आराम गर्नुहोस्, फेरि भेटौँला।",
+    "how_are_you": "मलाई राम्रो छ। तपाईंलाई आज के सहयोग गरौँ?",
+    "i_am_fine": "राम्रो लाग्यो। आज म तपाईंलाई के सहयोग गर्न सक्छु?",
+    "thank_you": "स्वागत छ। अरू केही सहयोग चाहिन्छ?",
+    "please": "हजुर, भन्नुहोस् म के सहयोग गरौँ?",
+    "help_request": "अवश्य, भन्नुहोस् तपाईंलाई के सहयोग चाहिन्छ?",
+    "goodbye": "बिदा! आवश्यक परे फेरि बोलाउनुहोला।",
+    "see_you_again": "फेरि भेटौँला! शुभ दिन।",
+    "what_is_your_name": "मेरो नाम माया हो, म तपाईंको भ्वाइस असिस्टेन्ट हुँ।",
+    "what_can_you_do": "म वेबसाइट खोल्न, गुगलमा खोज्न, भिडियो चलाउन, र नेपाली वा अङ्ग्रेजीमा कुरा गर्न सक्छु।",
+    "talk_to_me": "हुन्छ, म सुन्दैछु। भन्नुहोस् न, के कुरा गरौँ?",
+    "how_can_you_help_today": "तपाईं मलाई फेसबुक, युट्युब, गुगल खोल्न वा भिडियो नियन्त्रण गर्न भन्न सक्नुहुन्छ।",
+}
+
+# Before-execution (loading) responses
+LOADING_RESPONSES: Dict[str, str] = {
+    "open_facebook": "फेसबुक खोल्दैछु।",
+    "open_tiktok": "टिकटक खोल्दैछु।",
+    "open_youtube": "युट्युब खोल्दैछु।",
+    "open_google": "गुगल खोल्दैछु।",
+    "open_instagram": "इन्स्टाग्राम खोल्दैछु।",
+    "new_tab": "नयाँ ट्याब खोल्दैछु।",
+    "close_tab": "यो ट्याब बन्द गर्दैछु।",
+    "next_tab": "अर्को ट्याबमा जाँदैछु।",
+    "previous_page": "अघिल्लो पेजमा जाँदैछु।",
+    "refresh_page": "पेज रिफ्रेस गर्दैछु।",
+    "close_browser": "ब्राउजर बन्द गर्दैछु।",
+    "google_search": "गुगलमा {query} खोज्दैछु।",
+    "youtube_search": "युट्युबमा {query} खोज्दैछु।",
+    "facebook_search": "फेसबुकमा {query} खोज्दैछु।",
+    "play_video": "भिडियो चलाउँदैछु।",
+    "pause_video": "भिडियो पज गर्दैछु।",
+    "stop_video": "भिडियो रोक्दैछु।",
+    "next_video": "अर्को भिडियो चलाउँदैछु।",
+    "previous_video": "अघिल्लो भिडियो चलाउँदैछु।",
+    "volume_up": "आवाज बढाउँदैछु।",
+    "volume_down": "आवाज घटाउँदैछु।",
+    "mute_video": "आवाज म्युट गर्दैछु।",
+    "unmute_video": "आवाज अनम्युट गर्दैछु।",
+    "fullscreen": "फुल स्क्रिन गर्दैछु।",
+    "exit_fullscreen": "फुल स्क्रिनबाट बाहिर आउँदैछु।",
+    "restart_video": "भिडियो सुरुदेखि चलाउँदैछु।",
+    "facebook_post": "फेसबुकमा पोस्ट तयार गर्दैछु।",
+    "facebook_comment": "कमेन्ट तयार गर्दैछु।",
+    "facebook_notifications": "फेसबुकको नोटिफिकेसन खोल्दैछु।",
+    "facebook_home": "फेसबुकको होमपेजमा जाँदैछु।",
+    "facebook_share": "पोस्ट सेयर गर्दैछु।",
+    "facebook_reels": "फेसबुकको रील खोल्दैछु।",
+    "instagram_reels": "इन्स्टाग्राममा रील खोल्दैछु।",
+    "instagram_like": "इन्स्टाग्राममा लाइक गर्दैछु।",
+    "instagram_comment": "इन्स्टाग्राममा कमेन्ट तयार गर्दैछु।",
+    "instagram_home": "इन्स्टाग्रामको होमपेज खोल्दैछु।",
+    "tiktok_like": "टिकटकमा लाइक गर्दैछु।",
+    "tiktok_comment": "टिकटकमा कमेन्ट तयार गर्दैछु।",
+    "tiktok_home": "टिकटकको होमपेज खोल्दैछु।",
+}
+
+# Successful execution responses
+SUCCESS_RESPONSES: Dict[str, str] = {
+    "open_facebook": "फेसबुक खुलिसक्यो।",
+    "open_tiktok": "टिकटक खुलिसक्यो।",
+    "open_youtube": "युट्युब खुलिसक्यो।",
+    "open_google": "गुगल खुलिसक्यो।",
+    "open_instagram": "इन्स्टाग्राम खुलिसक्यो।",
+    "new_tab": "नयाँ ट्याब खुलिसक्यो।",
+    "close_tab": "ट्याब बन्द भइसक्यो।",
+    "next_tab": "अर्को ट्याबमा गइसकेँ।",
+    "previous_page": "अघिल्लो पेजमा फर्किसकेँ।",
+    "refresh_page": "पेज रिफ्रेस भइसक्यो।",
+    "close_browser": "ब्राउजर बन्द भइसक्यो।",
+    "google_search": "तपाईंले खोज्नुभएको जानकारी देखाउँदैछु।",
+    "youtube_search": "युट्युबमा खोजीको नतिजा देखाउँदैछु।",
+    "facebook_search": "फेसबुकमा खोजीको नतिजा देखाउँदैछु।",
+    "play_video": "भिडियो प्ले भइसक्यो।",
+    "pause_video": "भिडियो पज भइसक्यो।",
+    "stop_video": "भिडियो रोकिसकियो।",
+    "next_video": "अर्को भिडियो प्ले भइसक्यो।",
+    "previous_video": "अघिल्लो भिडियो प्ले भइसक्यो।",
+    "volume_up": "आवाज बढाइसकेँ।",
+    "volume_down": "आवाज घटाइसकेँ।",
+    "mute_video": "आवाज म्युट भइसक्यो।",
+    "unmute_video": "आवाज अनम्युट भइसक्यो।",
+    "fullscreen": "फुल स्क्रिन भइसक्यो।",
+    "exit_fullscreen": "फुल स्क्रिनबाट बाहिर आइसकेँ।",
+    "restart_video": "भिडियो सुरुदेखि चलिसक्यो।",
+    "facebook_post": "पोस्ट सफलतापूर्वक भयो।",
+    "facebook_comment": "कमेन्ट सफलतापूर्वक गरियो।",
+    "facebook_notifications": "नोटिफिकेसन खुलिसक्यो।",
+    "facebook_home": "फेसबुकको होमपेज खुलिसक्यो।",
+    "facebook_share": "पोस्ट सेयर भइसक्यो।",
+    "facebook_reels": "फेसबुकको रील खुलिसक्यो।",
+    "instagram_reels": "इन्स्टाग्रामको रील खुलिसक्यो।",
+    "instagram_like": "लाइक भइसक्यो।",
+    "instagram_comment": "कमेन्ट सफलतापूर्वक गरियो।",
+    "instagram_home": "इन्स्टाग्रामको होमपेज खुलिसक्यो।",
+    "tiktok_like": "टिकटकमा लाइक भइसक्यो।",
+    "tiktok_comment": "टिकटकमा कमेन्ट गरियो।",
+    "tiktok_home": "टिकटकको होमपेज खुलिसक्यो।",
+    "stop_listening": "हुन्छ, म सुन्न बन्द गर्दैछु।",
+    "resume_listening": "हुन्छ, म फेरि सुन्न सुरु गर्दैछु।",
+    "wait": "हुन्छ, म केही बेर पर्खन्छु।",
+}
+
+# Failure responses
+FAILURE_RESPONSES: Dict[str, str] = {
+    "open_facebook": "माफ गर्नुहोस्, फेसबुक खोल्न सकिनँ। फेरि प्रयास गर्नुहोस्।",
+    "open_tiktok": "माफ गर्नुहोस्, टिकटक खोल्न सकिनँ। फेरि प्रयास गर्नुहोस्।",
+    "open_youtube": "माफ गर्नुहोस्, युट्युब खोल्न सकिनँ। फेरि प्रयास गर्नुहोस्।",
+    "open_google": "माफ गर्नुहोस्, गुगल खोल्न सकिनँ। फेरि प्रयास गर्नुहोस्।",
+    "open_instagram": "माफ गर्नुहोस्, इन्स्टाग्राम खोल्न सकिनँ। फेरि प्रयास गर्नुहोस्।",
+    "default": "माफ गर्नुहोस्, त्यो काम पूरा गर्न सकिनँ। कृपया फेरि प्रयास गर्नुहोस्।",
+    "unknown": "माफ गर्नुहोस्, मैले त्यो कुरा राम्ररी बुझिनँ। कृपया फेरि भन्नुहोस्।",
+}

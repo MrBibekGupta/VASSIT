@@ -597,10 +597,12 @@ class BasePlatformAdapter:
         return _video_key_action("previous", self.platform)
 
     def like_video(self) -> Tuple[bool, str]:
-        if self.manager.state.like_state == "liked":
+        # For Facebook, never trust cached like_state: always inspect the live active video DOM.
+        if self.platform != "facebook" and self.manager.state.like_state == "liked":
             return True, f"This video is already liked on {self.platform.title()}; I did not click it again."
         handled, msg = _click_video_control(self.platform, "like")
-        if "already liked" in msg.lower() or (handled and not any(w in msg.lower() for w in ("could not", "not completed", "error", "failed"))):
+        low = (msg or "").lower()
+        if handled and not any(w in low for w in ("could not", "couldn't", "not completed", "error", "failed", "unverified")):
             self.manager.update_like("liked")
             self.manager.state.last_action = f"like on {self.platform}"
             self.manager.state.last_action_verified = True
@@ -608,10 +610,12 @@ class BasePlatformAdapter:
         return handled, msg
 
     def unlike_video(self) -> Tuple[bool, str]:
-        if self.manager.state.like_state == "unliked":
+        # For Facebook, never trust cached like_state: always inspect the live active video DOM.
+        if self.platform != "facebook" and self.manager.state.like_state == "unliked":
             return True, f"This video is not currently liked on {self.platform.title()}; no unlike action was needed."
         handled, msg = _click_video_control(self.platform, "unlike")
-        if "not currently liked" in msg.lower() or (handled and not any(w in msg.lower() for w in ("could not", "not completed", "error", "failed"))):
+        low = (msg or "").lower()
+        if handled and not any(w in low for w in ("could not", "couldn't", "not completed", "error", "failed", "unverified")):
             self.manager.update_like("unliked")
             self.manager.state.last_action = f"unlike on {self.platform}"
             self.manager.state.last_action_verified = True
@@ -1322,9 +1326,10 @@ def _click_video_control(
             _canonical(platform),
             action,
         )
-        if action == "like":
+        res_low = (res or "").lower()
+        if action == "like" and not any(w in res_low for w in ("could not", "couldn't", "unverified", "failed", "error")):
             SOCIAL_STATE_MANAGER.update_like("liked")
-        elif action == "unlike":
+        elif action == "unlike" and not any(w in res_low for w in ("could not", "couldn't", "unverified", "failed", "error")):
             SOCIAL_STATE_MANAGER.update_like("unliked")
         return True, res
 
@@ -1332,6 +1337,10 @@ def _click_video_control(
         err_str = str(error)
         if "Your existing Chrome is not available" in err_str or "not connected" in err_str.lower() or "remote debugging" in err_str.lower():
             return False, "VA Assist Chrome extension is not connected. Please install or enable the extension in your existing Chrome."
+        if platform == "facebook" and action in {"like", "unlike", "like_status"} and any(
+            phrase in err_str for phrase in ("I couldn't like this video", "I couldn't unlike this video", "I couldn't verify the Like button")
+        ):
+            return False, err_str
         return False, (
             f"I could not complete {action.replace('_', ' ')} on {platform.title()}: {error}"
         )
@@ -2480,6 +2489,8 @@ def handle_social_media_command(
         "stop sending", "abort", "discard it", "discard", "forget this", "forget it",
         "never mind", "i changed my mind", "no cancel it", "no don't publish", "no dont publish",
         "don't post that", "dont post that", "cancel my request", "stop this task",
+        "don't share it", "dont share it", "cancel the reel", "stop this operation",
+        "i don't want to send it", "i dont want to send it",
     }
     _CLOSE_COMMENT_BOX_15 = {
         "close comment box", "close the comment box", "close the comment section",
@@ -2578,12 +2589,12 @@ def handle_social_media_command(
                     return True, f"The video is ready to send to {rec.get('name', '')}. Should I send it?"
 
                 is_send_confirm = norm_send in {
-                    "yes", "yes please", "send", "send it", "send now", "send it now",
+                    "yes", "yes please", "yes go ahead", "send", "send it", "send this", "send now", "send it now",
                     "go ahead", "go ahead and send", "share it", "share it now",
                     "send the video", "send this video", "yes send it", "confirm and send",
                     "i'm ready send it", "im ready send it", "submit it", "submit now",
                     "please send", "do it", "okay send", "ok send", "send to this person",
-                    "send the reel", "share this", "send video", "confirm", "confirm sending",
+                    "send the reel", "send this reel", "share this", "send video", "confirm", "confirm sending",
                 }
                 if is_send_confirm:
                     print(f"[FACEBOOK][SHARE] User confirmation received for recipient={rec.get('name', '')!r}")
@@ -2607,9 +2618,10 @@ def handle_social_media_command(
                     if ok_send and send_res.get("state_verified"):
                         _reel_share_lifecycle_state = "VERIFYING_DELIVERY"
                         rec_name = rec.get("name", "")
-                        if plat == "facebook":
+                        if plat in {"facebook", "instagram"}:
+                            inbox_url = "https://www.facebook.com/messages/t/" if plat == "facebook" else "https://www.instagram.com/direct/inbox/"
                             try:
-                                _open("facebook", "https://www.facebook.com/messages/t/")
+                                _open(plat, inbox_url)
                                 time.sleep(2.5)
                             except Exception:
                                 pass
@@ -2626,11 +2638,11 @@ def handle_social_media_command(
                                 _reel_share_state = "completed"
                                 _reel_share_lifecycle_state = "SHARE_SENT"
                                 _reel_share_data["last_send_key"] = send_key
-                                return True, f"Your video has been sent successfully to {rec_name}. I have verified it in your Messenger conversation."
+                                return True, f"Your video has been sent successfully to {rec_name}. I have verified it in your {'Messenger' if plat == 'facebook' else 'Instagram Direct'} conversation."
                             _reel_share_state = "awaiting_send_confirmation"
                             _reel_share_lifecycle_state = "SHARE_UNVERIFIED"
                             return False, (
-                                f"I clicked Send for {rec_name}, and inspected Messenger, "
+                                f"I clicked Send for {rec_name}, and inspected {'Messenger' if plat == 'facebook' else 'Instagram Direct'}, "
                                 "but could not confirm the shared Reel appeared in the conversation yet."
                             )
                         _reel_share_state = "completed"
@@ -3018,13 +3030,13 @@ def handle_social_media_command(
         "send my comment",
         "post my comment",
     } or (_comment_state != "idle" and _comment_norm in {
-        "send it", "send", "send now", "send it now",
+        "send it", "send", "send this", "send now", "send it now",
         "submit it", "submit now", "go ahead and send",
         "i'm ready send it", "im ready send it", "yes send it",
         "confirm and send", "post it",
     }) or (_comment_state == "draft_ready" and _comment_norm in {
         "yes", "yeah", "yep", "sure", "post it", "confirm",
-        "yes send it", "yes post it", "yes submit it", "yes please", "go ahead",
+        "yes send it", "yes post it", "yes submit it", "yes please", "yes go ahead", "go ahead",
         "okay send it", "ok send it", "okay post it", "ok post it",
         "do it", "send it now", "post it now", "retry",
     }):
@@ -3259,6 +3271,7 @@ def handle_social_media_command(
         "send this message",
         "send the message now",
         "send it",
+        "send this",
         "send",
         "send now",
         "send it now",
@@ -3271,7 +3284,7 @@ def handle_social_media_command(
         "confirm and send",
         "confirm sending",
         "go ahead",
-    } or (_message_state == "draft_ready" and _norm_social_cmd in {"yes", "yes please", "confirm", "yes that's correct", "yes thats correct", "okay send", "ok send", "do it"}):
+    } or (_message_state == "draft_ready" and _norm_social_cmd in {"yes", "yes please", "yes go ahead", "confirm", "yes that's correct", "yes thats correct", "okay send", "ok send", "do it"}):
         if _message_state != "idle":
             return _send_draft()
 
@@ -3830,6 +3843,20 @@ def handle_social_media_command(
         if err:
             return handled, err
         return True, "Navigated your Facebook tab to the homepage."
+
+    if _norm_social_cmd in {"open friends", "open facebook friends", "go to friends", "open my friends"}:
+        SOCIAL_STATE_MANAGER.set_active_platform("facebook")
+        handled, err = _open("facebook", "https://www.facebook.com/friends")
+        if err:
+            return handled, err
+        return True, "Opening Facebook Friends."
+
+    if _norm_social_cmd in {"open marketplace", "open facebook marketplace", "go to marketplace"}:
+        SOCIAL_STATE_MANAGER.set_active_platform("facebook")
+        handled, err = _open("facebook", "https://www.facebook.com/marketplace")
+        if err:
+            return handled, err
+        return True, "Opening Facebook Marketplace."
 
     if _norm_social_cmd in {"open profile", "open the profile", "open my profile", "go to my profile", "show my facebook profile", "view my posts"}:
         plat = _resolve_plat()
@@ -4493,7 +4520,7 @@ def handle_social_media_command(
     # ---------------------------------------------------------
     # CAPTIONS, DESCRIPTIONS, HASHTAGS & COMMENTS
     # ---------------------------------------------------------
-    if text in {"read the caption", "what is the caption", "read caption", "read what they wrote"}:
+    if text in {"read the caption", "what is the caption", "read caption", "read video caption", "read the video caption", "video caption", "read what they wrote"}:
         plat = _resolve_plat()
         if not plat:
             return True, AMBIGUITY_PROMPT

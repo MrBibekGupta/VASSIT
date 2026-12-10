@@ -1,6 +1,14 @@
+/**
+ * VAssist Frontend API Client
+ * ---------------------------
+ * Configures the Axios HTTP client and WebSocket URL used by the React UI
+ * to communicate with the local FastAPI backend (http://127.0.0.1:8000).
+ */
 import axios from 'axios'
 
+// Base URL for REST API endpoints (health, conversations, voice control, commands)
 const API_BASE_URL = 'http://127.0.0.1:8000/api'
+// WebSocket endpoint for real-time voice state and conversation updates
 export const WS_URL = 'ws://127.0.0.1:8000/api/ws'
 
 const api = axios.create({

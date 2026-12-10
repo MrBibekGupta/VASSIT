@@ -393,6 +393,33 @@ class IntentEngine:
         if command in {"close it", "close this"}:
             return {"intent": "global_close", "module": "system", "target": "contextual", "confidence": 0.99}
 
+        if command in {
+            "exit word mode", "leave word mode", "stop working in word",
+            "i don't want to work in word anymore", "i dont want to work in word anymore",
+        }:
+            return {"intent": "word_exit_mode", "module": "word", "confidence": 0.99}
+
+        if command in {
+            "exit notepad mode", "leave notepad mode", "stop working in notepad",
+            "finish notepad", "back to normal assistant",
+            "i'm done", "im done", "no more", "that's all", "thats all",
+            "i don't want to continue", "i dont want to continue", "let's do something else",
+        } and (getattr(self.context, "active_platform", "") or "").lower() == "notepad":
+            return {"intent": "notepad_exit_mode", "module": "notepad", "confidence": 0.99}
+
+        if command in {
+            "exit notepad mode", "leave notepad mode", "stop working in notepad",
+            "finish notepad",
+        }:
+            return {"intent": "notepad_exit_mode", "module": "notepad", "confidence": 0.99}
+
+        if re.fullmatch(
+            r"(?:please\s+)?(?:open|launch|start)\s+(?:microsoft\s+)?notepad(?:\s+session)?",
+            command,
+        ) or command in {"start a new notepad session", "नोटप्याड खोल्नुहोस्"}:
+            self.context.set_active_platform("notepad")
+            return {"intent": "notepad_open", "module": "notepad", "confidence": 0.99}
+
         m_global_close = re.match(
             r"^(?:please\s+)?(?:close|exit|quit)\s+(?:the\s+|this\s+|my\s+|current\s+)?(.+?)$",
             command,
@@ -581,12 +608,21 @@ class IntentEngine:
         if command in {
             "show my facebook feed", "open facebook home", "go to facebook homepage",
             "return to facebook home", "go back to facebook homepage",
-            "go to homepage", "open home", "open homepage",
+            "go to homepage", "open home", "open homepage", "open home feed", "open facebook feed",
         } and (
             "facebook" in command or self.context.active_platform == "facebook"
         ):
             self.context.set_active_platform("facebook")
             return {"intent": "open_social", "module": "social", "platform": "facebook", "confidence": 1.0}
+
+        if command in {
+            "open friends", "open facebook friends", "go to friends", "open my friends",
+            "open marketplace", "open facebook marketplace", "go to marketplace",
+        } and (
+            "facebook" in command or self.context.active_platform == "facebook"
+        ):
+            self.context.set_active_platform("facebook")
+            return {"intent": "social_video_control", "module": "social", "platform": "facebook", "command": raw_command, "confidence": 0.99}
 
         # Facebook Notifications, Profile & Previous Posts (must precede web_search / AI fallback)
         if re.match(
@@ -748,7 +784,7 @@ class IntentEngine:
             "undo repost", "has this already been reposted", "check whether i reposted this", "did i repost this",
             "share this to my feed", "share this to my story",
             "put this on my story", "share this with my followers", "send this video to someone",
-            "read the caption", "what is the caption", "read what they wrote", "read the description",
+            "read the caption", "what is the caption", "read caption", "read video caption", "read the video caption", "video caption", "read what they wrote", "read the description",
             "tell me what this video is about", "read the hashtags", "read the comments", "what are people saying",
             "reply to that comment", "cancel my comment", "write something nice",
             "find this creator", "open their profile", "open the account", "show me more from them",
@@ -1030,11 +1066,11 @@ class IntentEngine:
 
         if named_target:
             clean_named = named_target.rstrip(".,?!;:'\"")
-            if clean_named.lower() in {"bbc news", "bbc"}:
+            if clean_named.lower() in {"bbc news", "bbc", "google news", "onlinekhabar", "online khabar", "kantipur", "ekantipur"}:
                 return {
                     "intent": "open_app_or_site",
                     "module": "browser",
-                    "target": "bbc news",
+                    "target": clean_named.lower(),
                     "confidence": 0.99,
                 }
             return {
@@ -1045,10 +1081,17 @@ class IntentEngine:
                 "confidence": 0.98,
             }
 
+        if command in {
+            "go back to the previous page", "go back to previous page",
+            "previous page", "navigate back", "go back",
+        } and self.context.active_platform not in {"facebook", "instagram", "tiktok", "youtube"}:
+            return {"intent": "browser_back", "module": "browser", "confidence": 0.98}
+
         # 4g. Search Result Reading Requests (B26-B40)
         res_read_patterns = (
             "read the search result", "read search result", "read search results", "read the search results",
             "read the results", "read results", "read all results", "read the top results",
+            "show me the top five results", "show me the top 5 results", "show top five results", "show top 5 results",
             "read this result", "read the result", "read result", "read the selected result", "read selected result",
             "tell me what the result says", "read the information from that result", "read the answer shown in the search",
             "read the description below the result", "read the relevant information", "tell me the answer from the live search",
@@ -1100,7 +1143,7 @@ class IntentEngine:
 
         # 5b. Live Page / Article Reading & Summarization Commands (A1-A25)
         page_read_phrases = {
-            "read this page", "read the page", "read page", "read current page",
+            "read this page", "read the page", "read page", "read current page", "read the current page",
             "read this website", "read the website", "read this webpage", "read the webpage",
             "read the whole page", "read whole page", "read everything on this page", "read everything on the page",
             "read the content here", "read content here", "read what's written here", "read whats written here",
@@ -1117,12 +1160,18 @@ class IntentEngine:
         }
         if (
             command in page_read_phrases
-            or any(command == p or command.startswith(p + " ") for p in ("read this page", "summarize this page", "read this article", "summarize this article", "tell me what this page says", "what does this page say", "read the page", "read the article", "read this website", "read the website"))
+            or any(command == p or command.startswith(p + " ") for p in ("read this page", "read the current page", "read current page", "summarize this page", "read this article", "summarize this article", "tell me what this page says", "what does this page say", "read the page", "read the article", "read this website", "read the website"))
         ):
             is_summary = "summarize" in command or "summary" in command
             return {"intent": "read_current_page", "module": "reading", "summarize": is_summary, "confidence": 0.95}
 
         # 5c. Follow-up & Specific Headline Commands
+        if command in {
+            "read the next headline", "read next headline", "next headline",
+            "read the following headline", "अर्को हेडलाइन पढ्नुहोस्",
+        }:
+            return {"intent": "next_headline", "module": "reading", "confidence": 0.98}
+
         ORDINAL_HEADLINE_MAP = {
             "first": 1, "1st": 1, "one": 1, "1": 1, "#1": 1, "पहिलो": 1,
             "second": 2, "2nd": 2, "two": 2, "2": 2, "#2": 2, "दोस्रो": 2,
@@ -1307,6 +1356,17 @@ class IntentEngine:
         except Exception:
             pass
 
+        # -----------------------------------------------------
+        # 1b. Microsoft Notepad Active Workflow (isolated from Word & Search)
+        # -----------------------------------------------------
+        if (getattr(self.context, "active_platform", "") or "").lower() == "notepad":
+            is_explicit_switch = bool(re.match(
+                r"^(?:please\s+)?(?:open|launch|go\s+to|switch\s+to|visit)\s+(?:word|microsoft\s+word|excel|youtube|facebook|instagram|tiktok|gmail|google|calculator|calc|chrome)\b",
+                command,
+            ))
+            if not is_explicit_switch:
+                return {"intent": "notepad_command", "module": "notepad", "confidence": 0.96}
+
         word_keywords = (
             "word", "document", "डकुमेन्ट", "असाइनमेन्ट", "type my assignment",
             "dictate", "dictation", "paragraph", "heading", "bold", "italic",
@@ -1319,8 +1379,11 @@ class IntentEngine:
         )) and not any(w in command for w in ("word", "document", "existing", "new document", "blank document"))
         if any(w in command for w in word_keywords) or (is_word_active and not is_non_word_app_cmd):
             if any(command == p for p in (
-                "open word", "launch word", "open microsoft word", "वर्ड खोल्नुहोस्",
-                "create new word document", "new word file", "create document",
+                "open word", "launch word", "open microsoft word", "start microsoft word",
+                "start word", "open ms word", "launch microsoft word", "launch ms word", "start ms word",
+                "वर्ड खोल्नुहोस्",
+                "create new word document", "open a new word document", "open new word document",
+                "open a word document", "new word file", "create document",
                 "i want to write something", "let's create a document", "let us create a document",
                 "i need to work on my report", "open my writing application"
             )):

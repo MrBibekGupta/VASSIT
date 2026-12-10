@@ -366,7 +366,13 @@ async function openOrSwitchTab(targetUrl, site) {
   try {
     const tabs = await chrome.tabs.query({});
     const siteClean = (site || "").toLowerCase().trim();
-    const candidateHosts = PLATFORM_HOSTS[siteClean] || (siteClean ? [siteClean] : []);
+    let candidateHosts = PLATFORM_HOSTS[siteClean] || (siteClean ? [siteClean] : []);
+    if (candidateHosts.length === 0 && targetUrl && targetUrl.startsWith("http")) {
+      try {
+        const parsedHost = new URL(targetUrl).hostname.replace(/^www\./, "").toLowerCase();
+        if (parsedHost) candidateHosts = [parsedHost];
+      } catch (_) {}
+    }
 
     let matchedTab = null;
 

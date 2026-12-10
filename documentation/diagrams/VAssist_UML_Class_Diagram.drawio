@@ -1,0 +1,502 @@
+<?xml version="1.0" ?>
+<mxfile host="app.diagrams.net" modified="2026-12-10T20:10:00.000Z" agent="VAssist-UML-Generator" version="24.0.0" type="device">
+  <diagram id="vassist-uml-class" name="VAssist UML Class Diagram">
+    <mxGraphModel dx="2200" dy="1600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2400" pageHeight="1700" math="0" shadow="0" background="#ffffff">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="pkg_api" value="Backend / API (backend.main, service_manager)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=180;tabHeight=28;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#eef4ff;strokeColor=#4a76b8;fontSize=13;fontColor=#212529;verticalAlign=top;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="740" height="390" as="geometry"/>
+        </mxCell>
+        <mxCell id="pkg_voice" value="Voice Processing (backend.voice_service, audio_interruption)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=180;tabHeight=28;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#f3f0ff;strokeColor=#6f42c1;fontSize=13;fontColor=#212529;verticalAlign=top;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="460" width="740" height="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="pkg_db" value="Database &amp; Persistence (backend.conversation_manager, conversation)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=180;tabHeight=28;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#eefaf0;strokeColor=#2e7d32;fontSize=13;fontColor=#212529;verticalAlign=top;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="820" width="740" height="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="pkg_ai" value="AI &amp; Conversation Processing (backend.ai, conversational_ai, intent_engine)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=180;tabHeight=28;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#fff8eb;strokeColor=#d97706;fontSize=13;fontColor=#212529;verticalAlign=top;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="820" y="40" width="820" height="620" as="geometry"/>
+        </mxCell>
+        <mxCell id="pkg_browser" value="Browser Automation &amp; Extension (backend.extension_bridge, browser_dom, browser_modules)" style="shape=folder;fontStyle=1;spacingTop=10;tabWidth=180;tabHeight=28;tabPosition=left;html=1;whiteSpace=wrap;fillColor=#fdf2f2;strokeColor=#c92a2a;fontSize=13;fontColor=#212529;verticalAlign=top;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="820" y="690" width="820" height="560" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConnectionManager" value="&amp;lt;b&amp;gt;ConnectionManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#4a76b8;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="70" y="90" width="210" height="128" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConnectionManager_attr" value="- active_connections: List[WebSocket]" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConnectionManager">
+          <mxGeometry y="28" width="210" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConnectionManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#4a76b8;" vertex="1" parent="ConnectionManager">
+          <mxGeometry y="54" width="210" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConnectionManager_meth" value="+ connect(ws)&amp;lt;br&amp;gt;+ disconnect(ws)&amp;lt;br&amp;gt;+ broadcast_json(data)&amp;lt;br&amp;gt;+ broadcast_sync(data)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConnectionManager">
+          <mxGeometry y="58" width="210" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="ActiveServiceManager" value="&amp;lt;b&amp;gt;ActiveServiceManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#4a76b8;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="300" y="90" width="220" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="ActiveServiceManager_attr" value="- _active_service: str&amp;lt;br&amp;gt;- _previous_service: str&amp;lt;br&amp;gt;- _preserved_tasks: Dict" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ActiveServiceManager">
+          <mxGeometry y="28" width="220" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="ActiveServiceManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#4a76b8;" vertex="1" parent="ActiveServiceManager">
+          <mxGeometry y="86" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ActiveServiceManager_meth" value="+ get_active_service_id()&amp;lt;br&amp;gt;+ switch_service(id, reason)&amp;lt;br&amp;gt;+ preserve_task(task)&amp;lt;br&amp;gt;+ broadcast_service_state()" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ActiveServiceManager">
+          <mxGeometry y="90" width="220" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="GlobalIntentRouter" value="&amp;lt;b&amp;gt;GlobalIntentRouter&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#4a76b8;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="540" y="90" width="220" height="112" as="geometry"/>
+        </mxCell>
+        <mxCell id="GlobalIntentRouter_attr" value="- mgr: ActiveServiceManager" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="GlobalIntentRouter">
+          <mxGeometry y="28" width="220" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="GlobalIntentRouter_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#4a76b8;" vertex="1" parent="GlobalIntentRouter">
+          <mxGeometry y="54" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="GlobalIntentRouter_meth" value="+ route_command(cmd)&amp;lt;br&amp;gt;- _match_task_resumption(cmd)&amp;lt;br&amp;gt;- _detect_explicit_service_request(cmd)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="GlobalIntentRouter">
+          <mxGeometry y="58" width="220" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="PreservedTask" value="&amp;lt;b&amp;gt;PreservedTask&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#4a76b8;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="300" y="260" width="210" height="176" as="geometry"/>
+        </mxCell>
+        <mxCell id="PreservedTask_attr" value="+ service_id: str&amp;lt;br&amp;gt;+ task_type: str&amp;lt;br&amp;gt;+ data: Dict&amp;lt;br&amp;gt;+ created_at: float" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="PreservedTask">
+          <mxGeometry y="28" width="210" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="PreservedTask_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#4a76b8;" vertex="1" parent="PreservedTask">
+          <mxGeometry y="102" width="210" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="PreservedTask_meth" value="+ state(): str&amp;lt;br&amp;gt;+ touch()&amp;lt;br&amp;gt;+ is_expired(): bool&amp;lt;br&amp;gt;+ to_dict(): Dict" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="PreservedTask">
+          <mxGeometry y="106" width="210" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="CommandRequest" value="&amp;lt;&amp;lt;BaseModel&amp;gt;&amp;gt;&amp;lt;br&amp;gt;&amp;lt;b&amp;gt;CommandRequest&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#4a76b8;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="70" y="270" width="180" height="86" as="geometry"/>
+        </mxCell>
+        <mxCell id="CommandRequest_attr" value="+ command: str" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="CommandRequest">
+          <mxGeometry y="40" width="180" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="CommandRequest_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#4a76b8;" vertex="1" parent="CommandRequest">
+          <mxGeometry y="66" width="180" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="CommandRequest_meth" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="CommandRequest">
+          <mxGeometry y="70" width="180" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="SwitchServiceRequest" value="&amp;lt;&amp;lt;BaseModel&amp;gt;&amp;gt;&amp;lt;br&amp;gt;&amp;lt;b&amp;gt;SwitchServiceRequest&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#4a76b8;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="540" y="270" width="200" height="102" as="geometry"/>
+        </mxCell>
+        <mxCell id="SwitchServiceRequest_attr" value="+ service_id: str&amp;lt;br&amp;gt;+ reason: Optional[str]" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SwitchServiceRequest">
+          <mxGeometry y="40" width="200" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="SwitchServiceRequest_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#4a76b8;" vertex="1" parent="SwitchServiceRequest">
+          <mxGeometry y="82" width="200" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="SwitchServiceRequest_meth" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SwitchServiceRequest">
+          <mxGeometry y="86" width="200" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="VoiceService" value="&amp;lt;b&amp;gt;VoiceService&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#6f42c1;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="70" y="510" width="220" height="192" as="geometry"/>
+        </mxCell>
+        <mxCell id="VoiceService_attr" value="- _running: bool&amp;lt;br&amp;gt;- _paused: bool&amp;lt;br&amp;gt;- _state: str&amp;lt;br&amp;gt;- _last_command: str" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="VoiceService">
+          <mxGeometry y="28" width="220" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="VoiceService_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#6f42c1;" vertex="1" parent="VoiceService">
+          <mxGeometry y="102" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="VoiceService_meth" value="+ start()&amp;lt;br&amp;gt;+ pause()&amp;lt;br&amp;gt;+ resume()&amp;lt;br&amp;gt;+ stop()&amp;lt;br&amp;gt;+ broadcast_state()" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="VoiceService">
+          <mxGeometry y="106" width="220" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="SpeechTranscriptionCoordinator" value="&amp;lt;b&amp;gt;SpeechTranscriptionCoordinator&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#6f42c1;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="320" y="510" width="220" height="112" as="geometry"/>
+        </mxCell>
+        <mxCell id="SpeechTranscriptionCoordinator_attr" value="- _lock: threading.Lock" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SpeechTranscriptionCoordinator">
+          <mxGeometry y="28" width="220" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="SpeechTranscriptionCoordinator_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#6f42c1;" vertex="1" parent="SpeechTranscriptionCoordinator">
+          <mxGeometry y="54" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="SpeechTranscriptionCoordinator_meth" value="+ start_session()&amp;lt;br&amp;gt;+ handle_transcript_event(ev)&amp;lt;br&amp;gt;+ finalize_session()" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SpeechTranscriptionCoordinator">
+          <mxGeometry y="58" width="220" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="InterruptionManager" value="&amp;lt;b&amp;gt;InterruptionManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#6f42c1;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="560" y="510" width="200" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="InterruptionManager_attr" value="- _stop_event: Event&amp;lt;br&amp;gt;- _is_speaking: bool&amp;lt;br&amp;gt;- _active_engine: Any" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="InterruptionManager">
+          <mxGeometry y="28" width="200" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="InterruptionManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#6f42c1;" vertex="1" parent="InterruptionManager">
+          <mxGeometry y="86" width="200" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="InterruptionManager_meth" value="+ set_speaking(flag)&amp;lt;br&amp;gt;+ is_interrupted(): bool&amp;lt;br&amp;gt;+ interrupt()&amp;lt;br&amp;gt;+ reset()" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="InterruptionManager">
+          <mxGeometry y="90" width="200" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="ResponseGenerator" value="&amp;lt;b&amp;gt;ResponseGenerator&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#6f42c1;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="320" y="665" width="220" height="106" as="geometry"/>
+        </mxCell>
+        <mxCell id="ResponseGenerator_attr" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ResponseGenerator">
+          <mxGeometry y="28" width="220" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="ResponseGenerator_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#6f42c1;" vertex="1" parent="ResponseGenerator">
+          <mxGeometry y="48" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ResponseGenerator_meth" value="+ get_follow_up(ctx)&amp;lt;br&amp;gt;+ format_organization_response()&amp;lt;br&amp;gt;+ format_composite_response()" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ResponseGenerator">
+          <mxGeometry y="52" width="220" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationManager" value="&amp;lt;b&amp;gt;ConversationManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#2e7d32;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="70" y="870" width="250" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationManager_attr" value="- _lock: threading.Lock&amp;lt;br&amp;gt;- _collection: Collection" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationManager">
+          <mxGeometry y="28" width="250" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#2e7d32;" vertex="1" parent="ConversationManager">
+          <mxGeometry y="70" width="250" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationManager_meth" value="+ set_collection(col)&amp;lt;br&amp;gt;+ get_or_create_active_conversation()&amp;lt;br&amp;gt;+ record_user_message(text)&amp;lt;br&amp;gt;+ record_assistant_response(text)&amp;lt;br&amp;gt;+ list_conversations()" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationManager">
+          <mxGeometry y="74" width="250" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationRecord" value="&amp;lt;&amp;lt;BaseModel&amp;gt;&amp;gt;&amp;lt;br&amp;gt;&amp;lt;b&amp;gt;ConversationRecord&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#2e7d32;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="360" y="870" width="200" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationRecord_attr" value="+ id: str&amp;lt;br&amp;gt;+ conversationId: str&amp;lt;br&amp;gt;+ title: str&amp;lt;br&amp;gt;+ messages: List[MessageItem]&amp;lt;br&amp;gt;+ createdAt: datetime" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationRecord">
+          <mxGeometry y="40" width="200" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationRecord_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#2e7d32;" vertex="1" parent="ConversationRecord">
+          <mxGeometry y="130" width="200" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationRecord_meth" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationRecord">
+          <mxGeometry y="134" width="200" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="MessageItem" value="&amp;lt;&amp;lt;BaseModel&amp;gt;&amp;gt;&amp;lt;br&amp;gt;&amp;lt;b&amp;gt;MessageItem&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#2e7d32;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="590" y="870" width="170" height="134" as="geometry"/>
+        </mxCell>
+        <mxCell id="MessageItem_attr" value="+ id: str&amp;lt;br&amp;gt;+ sender: str&amp;lt;br&amp;gt;+ text: str&amp;lt;br&amp;gt;+ timestamp: datetime" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="MessageItem">
+          <mxGeometry y="40" width="170" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="MessageItem_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#2e7d32;" vertex="1" parent="MessageItem">
+          <mxGeometry y="114" width="170" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="MessageItem_meth" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="MessageItem">
+          <mxGeometry y="118" width="170" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationCreate" value="&amp;lt;&amp;lt;BaseModel&amp;gt;&amp;gt;&amp;lt;br&amp;gt;&amp;lt;b&amp;gt;ConversationCreate&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#2e7d32;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="360" y="1020" width="200" height="118" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationCreate_attr" value="+ userCommand: str&amp;lt;br&amp;gt;+ assistantResponse: str&amp;lt;br&amp;gt;+ language: str" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationCreate">
+          <mxGeometry y="40" width="200" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationCreate_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#2e7d32;" vertex="1" parent="ConversationCreate">
+          <mxGeometry y="98" width="200" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationCreate_meth" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationCreate">
+          <mxGeometry y="102" width="200" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="IntentEngine" value="&amp;lt;b&amp;gt;IntentEngine&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="850" y="90" width="220" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="IntentEngine_attr" value="+ context: ContextManager" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="IntentEngine">
+          <mxGeometry y="28" width="220" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="IntentEngine_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="IntentEngine">
+          <mxGeometry y="54" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="IntentEngine_meth" value="+ classify_intent(text): Dict" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="IntentEngine">
+          <mxGeometry y="58" width="220" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="ContextManager" value="&amp;lt;b&amp;gt;ContextManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="850" y="240" width="220" height="144" as="geometry"/>
+        </mxCell>
+        <mxCell id="ContextManager_attr" value="- active_platform: str&amp;lt;br&amp;gt;- search_results: List&amp;lt;br&amp;gt;- pending_confirmation: Dict" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ContextManager">
+          <mxGeometry y="28" width="220" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="ContextManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="ContextManager">
+          <mxGeometry y="86" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ContextManager_meth" value="+ set_active_platform(p)&amp;lt;br&amp;gt;+ set_search_results(res)&amp;lt;br&amp;gt;+ set_pending_confirmation(c)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ContextManager">
+          <mxGeometry y="90" width="220" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationController" value="&amp;lt;b&amp;gt;ConversationController&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="90" width="250" height="144" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationController_attr" value="+ memory: ConversationMemory&amp;lt;br&amp;gt;+ classifier: CoreIntentClassifier&amp;lt;br&amp;gt;+ ai_manager: AIProviderManager&amp;lt;br&amp;gt;+ formatter: ResponseFormatter" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationController">
+          <mxGeometry y="28" width="250" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationController_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="ConversationController">
+          <mxGeometry y="102" width="250" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationController_meth" value="+ is_conversational_request(text)&amp;lt;br&amp;gt;+ handle_user_input(text)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationController">
+          <mxGeometry y="106" width="250" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationContext" value="&amp;lt;b&amp;gt;ConversationContext&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="260" width="250" height="128" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationContext_attr" value="- turns: List&amp;lt;br&amp;gt;- preserved_tasks: Dict" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationContext">
+          <mxGeometry y="28" width="250" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationContext_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="ConversationContext">
+          <mxGeometry y="70" width="250" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConversationContext_meth" value="+ resolve_contextual_references(text)&amp;lt;br&amp;gt;+ record_turn(u, a)&amp;lt;br&amp;gt;+ preserve_service_task(t)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConversationContext">
+          <mxGeometry y="74" width="250" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIService" value="&amp;lt;b&amp;gt;AIService&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1390" y="90" width="220" height="112" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIService_attr" value="+ failover_manager: FailoverManager" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="AIService">
+          <mxGeometry y="28" width="220" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIService_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="AIService">
+          <mxGeometry y="54" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIService_meth" value="+ is_available(): bool&amp;lt;br&amp;gt;+ get_status(): Dict&amp;lt;br&amp;gt;+ generate(prompt): str" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="AIService">
+          <mxGeometry y="58" width="220" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIRouter" value="&amp;lt;b&amp;gt;AIRouter&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1390" y="230" width="220" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIRouter_attr" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="AIRouter">
+          <mxGeometry y="28" width="220" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIRouter_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="AIRouter">
+          <mxGeometry y="48" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="AIRouter_meth" value="+ classify_task(prompt)&amp;lt;br&amp;gt;+ build_execution_plan(task)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="AIRouter">
+          <mxGeometry y="52" width="220" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="BaseAIProvider" value="&amp;lt;&amp;lt;abstract&amp;gt;&amp;gt;&amp;lt;br&amp;gt;&amp;lt;b&amp;gt;BaseAIProvider&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="410" width="230" height="124" as="geometry"/>
+        </mxCell>
+        <mxCell id="BaseAIProvider_attr" value="+ provider_name: str&amp;lt;br&amp;gt;+ credential: AccountCredential" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="BaseAIProvider">
+          <mxGeometry y="40" width="230" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="BaseAIProvider_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="BaseAIProvider">
+          <mxGeometry y="82" width="230" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="BaseAIProvider_meth" value="+ is_configured(): bool&amp;lt;br&amp;gt;+ generate(prompt)*" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="BaseAIProvider">
+          <mxGeometry y="86" width="230" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConcreteProviders" value="&amp;lt;b&amp;gt;GeminiProvider / OpenAIProvider / GroqProvider&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1100" y="550" width="260" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConcreteProviders_attr" value="+ model: str" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConcreteProviders">
+          <mxGeometry y="28" width="260" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConcreteProviders_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#d97706;" vertex="1" parent="ConcreteProviders">
+          <mxGeometry y="54" width="260" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ConcreteProviders_meth" value="+ generate(prompt): str" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ConcreteProviders">
+          <mxGeometry y="58" width="260" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionBridgeManager" value="&amp;lt;b&amp;gt;ExtensionBridgeManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#c92a2a;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="850" y="740" width="240" height="128" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionBridgeManager_attr" value="- _sessions: Dict[str, ExtensionSession]" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ExtensionBridgeManager">
+          <mxGeometry y="28" width="240" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionBridgeManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#c92a2a;" vertex="1" parent="ExtensionBridgeManager">
+          <mxGeometry y="54" width="240" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionBridgeManager_meth" value="+ is_connected(): bool&amp;lt;br&amp;gt;+ handle_websocket(ws)&amp;lt;br&amp;gt;+ send_command_sync(cmd)&amp;lt;br&amp;gt;+ open_or_switch_tab(url)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ExtensionBridgeManager">
+          <mxGeometry y="58" width="240" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionSession" value="&amp;lt;b&amp;gt;ExtensionSession&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#c92a2a;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="850" y="910" width="220" height="122" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionSession_attr" value="+ session_id: str&amp;lt;br&amp;gt;+ websocket: WebSocket&amp;lt;br&amp;gt;+ is_registered: bool&amp;lt;br&amp;gt;+ commands_executed: int" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ExtensionSession">
+          <mxGeometry y="28" width="220" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionSession_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#c92a2a;" vertex="1" parent="ExtensionSession">
+          <mxGeometry y="102" width="220" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ExtensionSession_meth" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ExtensionSession">
+          <mxGeometry y="106" width="220" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="ChromeAutomationManager" value="&amp;lt;b&amp;gt;ChromeAutomationManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#c92a2a;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="740" width="240" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="ChromeAutomationManager_attr" value="- _instance: ChromeAutomationManager&amp;lt;br&amp;gt;- _pw: Playwright&amp;lt;br&amp;gt;- _browser: Browser" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ChromeAutomationManager">
+          <mxGeometry y="28" width="240" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="ChromeAutomationManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#c92a2a;" vertex="1" parent="ChromeAutomationManager">
+          <mxGeometry y="86" width="240" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="ChromeAutomationManager_meth" value="+ get_instance()&amp;lt;br&amp;gt;+ ensure_connected()&amp;lt;br&amp;gt;+ get_active_page()&amp;lt;br&amp;gt;+ navigate(url)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="ChromeAutomationManager">
+          <mxGeometry y="90" width="240" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="WhatsAppController" value="&amp;lt;b&amp;gt;WhatsAppController&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#c92a2a;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1390" y="740" width="230" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="WhatsAppController_attr" value="+ browser: WhatsAppBrowser&amp;lt;br&amp;gt;+ contacts: WhatsAppContacts&amp;lt;br&amp;gt;+ messaging: WhatsAppMessaging&amp;lt;br&amp;gt;+ calling: WhatsAppCalling" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="WhatsAppController">
+          <mxGeometry y="28" width="230" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="WhatsAppController_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#c92a2a;" vertex="1" parent="WhatsAppController">
+          <mxGeometry y="102" width="230" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="WhatsAppController_meth" value="+ open_whatsapp()&amp;lt;br&amp;gt;+ send_message(to, text)&amp;lt;br&amp;gt;+ start_voice_call(contact)" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="WhatsAppController">
+          <mxGeometry y="106" width="230" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="BasePlatformAdapter" value="&amp;lt;b&amp;gt;BasePlatformAdapter&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#c92a2a;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="920" width="240" height="144" as="geometry"/>
+        </mxCell>
+        <mxCell id="BasePlatformAdapter_attr" value="+ platform: str&amp;lt;br&amp;gt;+ manager: SocialPlatformStateManager" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="BasePlatformAdapter">
+          <mxGeometry y="28" width="240" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="BasePlatformAdapter_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#c92a2a;" vertex="1" parent="BasePlatformAdapter">
+          <mxGeometry y="70" width="240" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="BasePlatformAdapter_meth" value="+ open(url)&amp;lt;br&amp;gt;+ search(query)&amp;lt;br&amp;gt;+ play()&amp;lt;br&amp;gt;+ pause()" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="BasePlatformAdapter">
+          <mxGeometry y="74" width="240" height="74" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialAdapters" value="&amp;lt;b&amp;gt;FacebookAdapter / InstagramAdapter / YouTubeAdapter&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#c92a2a;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="1080" width="280" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialAdapters_attr" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SocialAdapters">
+          <mxGeometry y="28" width="280" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialAdapters_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#c92a2a;" vertex="1" parent="SocialAdapters">
+          <mxGeometry y="48" width="280" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialAdapters_meth" value="" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SocialAdapters">
+          <mxGeometry y="52" width="280" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialPlatformStateManager" value="&amp;lt;b&amp;gt;SocialPlatformStateManager&amp;lt;/b&amp;gt;" style="swimlane;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#c92a2a;fontSize=11;fontColor=#212529;" vertex="1" parent="1">
+          <mxGeometry x="1410" y="920" width="210" height="128" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialPlatformStateManager_attr" value="- _lock: threading.Lock&amp;lt;br&amp;gt;+ state: SocialPlatformState" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SocialPlatformStateManager">
+          <mxGeometry y="28" width="210" height="42" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialPlatformStateManager_div" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#c92a2a;" vertex="1" parent="SocialPlatformStateManager">
+          <mxGeometry y="70" width="210" height="4" as="geometry"/>
+        </mxCell>
+        <mxCell id="SocialPlatformStateManager_meth" value="+ set_active_platform(p)&amp;lt;br&amp;gt;+ update_playback(state)&amp;lt;br&amp;gt;+ get_state(): Dict" style="text;strokeColor=none;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=10;fontColor=#212529;" vertex="1" parent="SocialPlatformStateManager">
+          <mxGeometry y="74" width="210" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="routes to" style="endArrow=open;endFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="GlobalIntentRouter" target="ActiveServiceManager">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1_sm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e1">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e1_tm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e1">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" value="preserves" style="endArrow=none;startArrow=diamondThin;startFill=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="ActiveServiceManager" target="PreservedTask">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2_sm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e2">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2_tm" value="0..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e2">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" value="uses" style="endArrow=open;endFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="VoiceService" target="SpeechTranscriptionCoordinator">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="checks" style="endArrow=open;endFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="VoiceService" target="InterruptionManager">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="broadcasts" style="endArrow=open;endFill=0;dashed=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6c757d;strokeWidth=1.1;" edge="1" parent="1" source="VoiceService" target="ConnectionManager">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="manages" style="endArrow=none;startArrow=diamondThin;startFill=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="ConversationManager" target="ConversationRecord">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6_sm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e6">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6_tm" value="0..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e6">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" value="contains" style="endArrow=none;startArrow=diamondThin;startFill=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="ConversationRecord" target="MessageItem">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e7_sm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e7">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7_tm" value="0..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e7">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" value="maintains" style="endArrow=none;startArrow=diamondThin;startFill=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="IntentEngine" target="ContextManager">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e8_sm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e8">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8_tm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e8">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" value="uses" style="endArrow=open;endFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="ConversationController" target="ConversationContext">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e10" value="plans via" style="endArrow=open;endFill=0;dashed=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6c757d;strokeWidth=1.1;" edge="1" parent="1" source="AIService" target="AIRouter">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e11" value="invokes" style="endArrow=none;startArrow=diamondThin;startFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="AIService" target="BaseAIProvider">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e11_sm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e11">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11_tm" value="1..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e11">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" value="" style="endArrow=block;endFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="ConcreteProviders" target="BaseAIProvider">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e13" value="tracks" style="endArrow=none;startArrow=diamondThin;startFill=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="ExtensionBridgeManager" target="ExtensionSession">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e13_sm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e13">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13_tm" value="0..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e13">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" value="updates" style="endArrow=open;endFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="BasePlatformAdapter" target="SocialPlatformStateManager">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e14_sm" value="1..*" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e14">
+          <mxGeometry x="-0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14_tm" value="1" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#495057;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="e14">
+          <mxGeometry x="0.75" relative="1" as="geometry">
+            <mxPoint as="offset"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" value="" style="endArrow=block;endFill=0;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#495057;strokeWidth=1.2;" edge="1" parent="1" source="SocialAdapters" target="BasePlatformAdapter">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e16" value="automates via" style="endArrow=open;endFill=0;dashed=1;edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6c757d;strokeWidth=1.1;" edge="1" parent="1" source="BasePlatformAdapter" target="ChromeAutomationManager">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

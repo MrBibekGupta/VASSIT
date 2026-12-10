@@ -99,6 +99,10 @@ class WordDialogueManager:
                 return False, "Attempted to close Microsoft Word, but the document reference is still open.", {}
             return True, "Microsoft Word is closed.", {"word_closed": True}
 
+        if intent == "exit_word_mode":
+            self.session.reset()
+            return True, "Okay. Tell me what you want to do next.", {"word_exited": True}
+
         if intent == "set_dictation_mode":
             mode = interpreted.get("params", {}).get("mode", "verbatim")
             setattr(self.context, "dictation_mode", mode)
@@ -111,11 +115,18 @@ class WordDialogueManager:
         # ---------------------------------------------------------------------
         if intent == "open_word" or current_state == STATE_IDLE:
             self.session.reset()
+            wants_new = any(w in lower_input for w in ("new", "create", "blank"))
             try:
-                self.wc.open_new_document()
+                if wants_new:
+                    self.wc.open_new_document()
+                else:
+                    self.wc.ensure_document()
+                ok_vis, vis_info = self.wc.verify_visible()
+                if not ok_vis:
+                    return False, f"Microsoft Word launched, but its desktop window could not be verified as visible ({vis_info.get('error', 'hidden/minimized')}).", {}
             except Exception as e:
                 logger.error(f"Failed to open Microsoft Word: {e}")
-                return False, f"Could not open Microsoft Word: {e}", {}
+                return False, f"Could not open Microsoft Word visibly: {e}", {}
 
             self.session.set_state(
                 STATE_DOCUMENT_TYPE_SELECTION,
@@ -248,7 +259,12 @@ class WordDialogueManager:
 
         if intent == "save_as":
             filename = interpreted.get("params", {}).get("filename", "")
+            folder_name = interpreted.get("params", {}).get("folder", "")
             self.session.pending_save_filename = filename
+            if folder_name:
+                folder = DOCUMENT_SAVER.resolve_destination_folder(folder_name)
+                self.session.pending_save_folder = folder
+                return self._finalize_save(folder, filename)
             self.session.set_state(
                 STATE_SAVE_LOCATION_SELECTION,
                 pending_question="Where would you like to save it? You can choose Desktop, Documents, or Downloads.",
@@ -374,6 +390,18 @@ class WordDialogueManager:
             filename = clean_input
             return self._finalize_save(folder, filename)
 
+        if current_state == STATE_DOCUMENT_SAVED:
+            if any(w in lower_input for w in ("no", "nope", "no thanks", "finished", "exit", "stop working", "don't want to work", "dont want to work")):
+                self.session.reset()
+                return True, "Okay. Tell me what you want to do next.", {"word_exited": True}
+            if any(w in lower_input for w in ("yes", "yeah", "yep", "sure", "continue", "keep working")):
+                self.session.set_state(
+                    STATE_READY_FOR_DICTATION,
+                    pending_question="What would you like to do next in your Word document?",
+                )
+                return True, "Okay, continuing in your existing Word document. What would you like to do next?", {}
+            return True, "Your document is saved. Do you want to work in Word anymore? Say 'yes' to continue or 'no' to exit Word mode.", {}
+
         # ---------------------------------------------------------------------
         # 15. Active Dictation & Content Typing (Default)
         # ---------------------------------------------------------------------
@@ -417,14 +445,18 @@ class WordDialogueManager:
             allow_overwrite=allow_overwrite,
         )
         if ok:
-            self.session.set_state(STATE_DOCUMENT_SAVED)
+            self.session.set_state(
+                STATE_DOCUMENT_SAVED,
+                pending_question="Your document has been saved successfully. Do you want to work in Word anymore?",
+            )
             DOCUMENT_AUTOSAVE.mark_clean()
             extra = WORD_RESPONSE_MANAGER.format_saved_file_payload(
                 filename=meta.get("filename", filename),
                 path=meta.get("file_path", str(folder / filename)),
                 size_bytes=meta.get("size_bytes", 0),
             )
-            return True, msg, extra
+            full_msg = f"{msg} Your document has been saved successfully. Do you want to work in Word anymore?"
+            return True, full_msg, extra
         else:
             return False, msg, meta
 

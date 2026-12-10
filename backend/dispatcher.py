@@ -40,6 +40,7 @@ from .service_manager import (
     SERVICE_YOUTUBE,
     SERVICE_DOCUMENTS,
     SERVICE_WORD,
+    SERVICE_NOTEPAD,
     SERVICE_EXCEL,
     SERVICE_WHATSAPP,
     SERVICE_ACCESSIBILITY,
@@ -119,6 +120,11 @@ KNOWN_SITES = {
     "setopati": "https://www.setopati.com",
     "bbc": "https://www.bbc.com/news",
     "bbc news": "https://www.bbc.com/news",
+    "google news": "https://news.google.com",
+    "onlinekhabar": "https://www.onlinekhabar.com",
+    "online khabar": "https://www.onlinekhabar.com",
+    "kantipur": "https://ekantipur.com",
+    "ekantipur": "https://ekantipur.com",
 }
 
 KNOWN_SOCIAL_URLS = {
@@ -239,6 +245,7 @@ def speak_and_record(
     language: str = "en",
     extra: Optional[Dict[str, Any]] = None,
     spoken_response: Optional[str] = None,
+    async_tts: bool = False,
 ) -> bool:
     """
     Output spoken response, update state, broadcast to frontend, and save to MongoDB.
@@ -307,12 +314,34 @@ def speak_and_record(
     # 3. Speak response.
     tts_result = True
     if _tts_speaker:
-        try:
-            TERMINAL_LOGGER.tts("Speech generation and playback in progress...")
-            tts_result = bool(_tts_speaker(text_to_speak))
-            TERMINAL_LOGGER.tts("Speech generation completed.")
-        except Exception as tts_err:
-            TERMINAL_LOGGER.error(f"TTS speaker error: {tts_err}")
+        def _run_tts():
+            try:
+                from .audio_interruption import INTERRUPTION_MANAGER
+                if INTERRUPTION_MANAGER.stop_event.is_set():
+                    return False
+            except Exception:
+                pass
+            try:
+                TERMINAL_LOGGER.tts("Speech generation and playback in progress...")
+                res_t = bool(_tts_speaker(text_to_speak))
+                TERMINAL_LOGGER.tts("Speech generation completed.")
+                return res_t
+            except Exception as tts_err:
+                TERMINAL_LOGGER.error(f"TTS speaker error: {tts_err}")
+                return False
+
+        if async_tts:
+            import threading
+            try:
+                from .audio_interruption import INTERRUPTION_MANAGER
+                INTERRUPTION_MANAGER.clear()
+            except Exception:
+                pass
+            threading.Thread(target=_run_tts, daemon=True).start()
+            TERMINAL_LOGGER.status("Task completed successfully.")
+            TERMINAL_LOGGER.activity_end()
+            return True
+        tts_result = bool(_run_tts())
 
     TERMINAL_LOGGER.status("Task completed successfully.")
     TERMINAL_LOGGER.activity_end()
@@ -679,6 +708,19 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
         except Exception as conv_err:
             TERMINAL_LOGGER.error(f"Failed to record user message: {conv_err}")
 
+        # Isolated Nepali-language conversational & command interaction hook
+        try:
+            from .interactions.nepali_interaction import handle_nepali_interaction
+            np_handled, np_resp = handle_nepali_interaction(
+                clean_cmd,
+                execute_english_fn=lambda eng_cmd: execute_command(eng_cmd, is_sub_step=True),
+            )
+            if np_handled and np_resp:
+                speak_and_record(clean_cmd, np_resp)
+                return True, np_resp
+        except Exception as np_err:
+            TERMINAL_LOGGER.error(f"Nepali interaction error: {np_err}")
+
     # Central state-aware router: active social workflows take priority over generic negation/multi-step/AI fallback
     from .browser_modules.social_media import social_media as _sm_active
     for _sm_mod in (social_media, _sm_active):
@@ -943,6 +985,8 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
         elif target_svc == SERVICE_WHATSAPP:
             GLOBAL_CONTEXT.set_active_platform("whatsapp")
             _active_social_platform = ""
+        elif target_svc == SERVICE_NOTEPAD:
+            GLOBAL_CONTEXT.set_active_platform("notepad")
         elif target_svc in (SERVICE_WORD, SERVICE_COMPUTER_CONTROL, SERVICE_DOCUMENTS, SERVICE_ACCESSIBILITY, SERVICE_WEBSITE_INFO):
             GLOBAL_CONTEXT.set_active_platform("word" if target_svc in (SERVICE_WORD, SERVICE_DOCUMENTS) else "")
             _active_social_platform = ""
@@ -1316,14 +1360,49 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
 
         try:
             ok, msg, extra_data = WORD_DIALOGUE_MANAGER.handle_user_input(clean_cmd, broadcast_fn=broadcast_event)
-            if intent == "word_close" or extra_data.get("word_closed"):
+            if intent == "word_close" or extra_data.get("word_closed") or extra_data.get("word_exited"):
                 GLOBAL_CONTEXT.set_active_platform("")
-                SERVICE_MANAGER.switch_service(SERVICE_AI_ASSISTANT, reason="Microsoft Word closed")
+                SERVICE_MANAGER.switch_service(SERVICE_AI_ASSISTANT, reason="Microsoft Word closed or exited")
             speak_and_record(clean_cmd, msg, extra=extra_data if extra_data else None)
             return ok, msg
 
         except Exception as err:
             err_msg = f"Microsoft Word error: {err}"
+            speak_and_record(clean_cmd, err_msg)
+            return False, err_msg
+
+    # -----------------------------------------------------
+    # 4b. Microsoft Notepad
+    # -----------------------------------------------------
+
+    if (
+        module == "notepad"
+        or target_svc == SERVICE_NOTEPAD
+        or (
+            SERVICE_MANAGER.active_service == SERVICE_NOTEPAD
+            and not intent.startswith("social_")
+            and intent not in ("open_app_or_site", "open_website", "open_youtube", "open_social", "close_browser_tab")
+            and module not in ("ai", "search", "launcher", "browser", "youtube", "word", "excel")
+        )
+    ) and target_svc not in (SERVICE_WORD, SERVICE_EXCEL, SERVICE_WHATSAPP, SERVICE_EMAIL):
+
+        GLOBAL_CONTEXT.set_active_platform("notepad")
+        _active_social_platform = ""
+        SERVICE_MANAGER.switch_service(SERVICE_NOTEPAD, reason="Microsoft Notepad Assistant active")
+
+        from .notepad_controller import NOTEPAD_DIALOGUE_MANAGER
+
+        try:
+            ok, msg, extra_data = NOTEPAD_DIALOGUE_MANAGER.handle_user_input(clean_cmd, broadcast_fn=broadcast_event)
+            if extra_data.get("notepad_closed") or extra_data.get("notepad_exited"):
+                GLOBAL_CONTEXT.set_active_platform("")
+                SERVICE_MANAGER.switch_service(SERVICE_AI_ASSISTANT, reason="Microsoft Notepad closed or exited")
+            if msg:
+                speak_and_record(clean_cmd, msg, extra=extra_data if extra_data else None)
+            return ok, msg
+
+        except Exception as err:
+            err_msg = f"Microsoft Notepad error: {err}"
             speak_and_record(clean_cmd, err_msg)
             return False, err_msg
 
@@ -1551,7 +1630,9 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
         "read_headlines",
         "read_all_headlines",
         "read_specific_headline",
+        "next_headline",
         "open_specific_headline",
+        "browser_back",
         "headline_details",
         "open_news_article",
         "read_current_page",
@@ -1657,6 +1738,14 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
             print("[DISPATCHER] open_search_result context update notice:", e)
 
         speak_and_record(clean_cmd, msg, extra=extra_data)
+        return ok, msg
+
+    if intent == "browser_back":
+        from .browser_modules.social_media import browser_dom as _sm_dom
+        res = _sm_dom.navigate_history("", direction="back")
+        ok = bool(isinstance(res, dict) and res.get("success"))
+        msg = (res.get("message") if isinstance(res, dict) else None) or ("Navigated back to the previous page." if ok else "Could not navigate back to the previous page.")
+        speak_and_record(clean_cmd, msg)
         return ok, msg
 
     # -----------------------------------------------------
@@ -1955,10 +2044,10 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
 
         if read_all:
             items = []
-            for r in results[:4]:
+            for r in results[:5]:
                 items.append(f"{r.get('number', len(items)+1)}. {r.get('title', '')} from {r.get('domain', 'web')}")
-            spoken_res = f"Here are the top results for {session.get('query', '')}: " + "; ".join(items) + "."
-            speak_and_record(clean_cmd, spoken_res)
+            spoken_res = f"Here are the top {len(items)} results for {session.get('query', '')}: " + "; ".join(items) + "."
+            speak_and_record(clean_cmd, spoken_res, async_tts=True)
             return True, spoken_res
 
         if target_num < 1 or target_num > len(results):
@@ -2188,6 +2277,12 @@ def execute_command(command: str, is_sub_step: bool = False) -> Tuple[bool, str]
         )
         print("[STATUS] Headline reading completed.")
         return True, response
+
+    if intent == "next_headline":
+        from .browser_modules.reading import reading
+        msg = reading.read_next_headline()
+        speak_and_record(clean_cmd, msg)
+        return True, msg
 
     # -----------------------------------------------------
     # 7h. Read a specific headline (Follow-up)

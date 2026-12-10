@@ -29,6 +29,160 @@ from .word_config import (
 logger = logging.getLogger(__name__)
 
 
+def _get_winword_desktop_windows() -> List[Dict[str, Any]]:
+    """Query live WINWORD.EXE processes and their desktop MainWindowHandle."""
+    try:
+        import subprocess, json
+        out = subprocess.check_output(
+            [
+                "powershell", "-NoProfile", "-Command",
+                "Get-Process WINWORD -ErrorAction SilentlyContinue | Select-Object Id, MainWindowHandle, MainWindowTitle | ConvertTo-Json -Compress",
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        ).strip()
+        if not out:
+            return []
+        parsed = json.loads(out)
+        if isinstance(parsed, dict):
+            parsed = [parsed]
+        return [
+            {
+                "pid": int(item.get("Id") or 0),
+                "hwnd": int(item.get("MainWindowHandle") or 0),
+                "title": str(item.get("MainWindowTitle") or ""),
+            }
+            for item in parsed
+        ]
+    except Exception:
+        return []
+
+
+def _find_word_hwnd(app: Any = None) -> int:
+    """Locate the main Win32 window handle (HWND) for Microsoft Word."""
+    for w in _get_winword_desktop_windows():
+        if w.get("hwnd"):
+            return int(w["hwnd"])
+    if app is not None:
+        try:
+            if getattr(app, "Documents", None) and app.Documents.Count > 0 and getattr(app, "ActiveWindow", None):
+                hwnd = int(app.ActiveWindow.Hwnd)
+                if hwnd:
+                    return hwnd
+        except Exception:
+            pass
+    try:
+        import win32gui
+        opus = win32gui.FindWindow("OpusApp", None)
+        if opus:
+            return int(opus)
+    except Exception:
+        pass
+    return 0
+
+
+def activate_word_window(app: Any = None) -> Tuple[bool, Dict[str, Any]]:
+    """
+    Ensure Microsoft Word is visible, restored (not minimized), and brought to the foreground.
+    Returns (verified, details_dict).
+    """
+    if os.environ.get("VA_ASSIST_TEST_MODE") == "1" or (app is not None and type(app).__name__ == "MockWordApplication"):
+        return True, {"hwnd": 1, "visible": True, "minimized": False, "foreground_attempted": True, "mock": True}
+
+    if app is None:
+        return False, {"hwnd": 0, "visible": False, "minimized": False, "error": "Word COM application is None"}
+
+    try:
+        app.Visible = True
+        try:
+            # wdWindowStateMaximize = 1, wdWindowStateNormal = 0, wdWindowStateMinimize = 2
+            if int(getattr(app, "WindowState", 1)) == 2:
+                app.WindowState = 1
+            else:
+                app.WindowState = 1
+        except Exception:
+            pass
+        try:
+            if app.Documents.Count > 0:
+                app.ActiveDocument.Activate()
+                if getattr(app, "ActiveWindow", None):
+                    app.ActiveWindow.Visible = True
+                    if int(getattr(app.ActiveWindow, "WindowState", 1)) == 2:
+                        app.ActiveWindow.WindowState = 1
+        except Exception:
+            pass
+        try:
+            app.Activate()
+        except Exception:
+            pass
+    except Exception as e:
+        return False, {"hwnd": 0, "visible": False, "minimized": False, "error": str(e)}
+
+    try:
+        import win32api
+        import win32con
+        import win32gui
+        import win32process
+        import psutil
+
+        hwnd = _find_word_hwnd(app)
+        desktop_wins = _get_winword_desktop_windows()
+        proc_alive = bool(desktop_wins) or any(
+            (p.info.get("name") or "").lower() == "winword.exe"
+            for p in psutil.process_iter(["name"])
+        )
+        desktop_hwnd = next((w["hwnd"] for w in desktop_wins if w.get("hwnd")), 0)
+        if not desktop_hwnd:
+            return False, {"hwnd": 0, "visible": False, "minimized": False, "process_alive": proc_alive, "error": "Word process has no visible desktop MainWindowHandle"}
+        target_hwnd = desktop_hwnd
+
+        foreground_ok = False
+        is_vis = bool(desktop_hwnd)
+        is_min = False
+        if win32gui.IsWindow(target_hwnd):
+            if win32gui.IsIconic(target_hwnd):
+                win32gui.ShowWindow(target_hwnd, win32con.SW_RESTORE)
+            win32gui.ShowWindow(target_hwnd, win32con.SW_MAXIMIZE)
+
+            try:
+                win32gui.BringWindowToTop(target_hwnd)
+                win32gui.SetForegroundWindow(target_hwnd)
+                foreground_ok = True
+            except Exception:
+                try:
+                    fg_hwnd = win32gui.GetForegroundWindow()
+                    fg_tid = win32process.GetWindowThreadProcessId(fg_hwnd)[0] if fg_hwnd else 0
+                    cur_tid = win32api.GetCurrentThreadId()
+                    attached = False
+                    if fg_tid and fg_tid != cur_tid:
+                        win32process.AttachThreadInput(fg_tid, cur_tid, True)
+                        attached = True
+                    try:
+                        win32gui.BringWindowToTop(target_hwnd)
+                        win32gui.SetForegroundWindow(target_hwnd)
+                        foreground_ok = True
+                    finally:
+                        if attached:
+                            win32process.AttachThreadInput(fg_tid, cur_tid, False)
+                except Exception:
+                    foreground_ok = False
+            is_vis = bool(win32gui.IsWindowVisible(target_hwnd))
+            is_min = bool(win32gui.IsIconic(target_hwnd))
+
+        verified = bool(proc_alive and target_hwnd and is_vis and not is_min)
+        return verified, {
+            "hwnd": target_hwnd,
+            "visible": is_vis,
+            "minimized": is_min,
+            "process_alive": proc_alive,
+            "foreground_attempted": True,
+            "foreground_ok": foreground_ok,
+        }
+    except Exception as e:
+        return False, {"hwnd": 0, "visible": False, "minimized": False, "error": str(e)}
+
+
 def _co_init():
     """Defensive COM thread initialization."""
     if pythoncom is not None:
@@ -72,44 +226,83 @@ class WordController:
         try:
             self.word = win32com.client.GetActiveObject("Word.Application")
         except Exception:
-            # 2. Launch new Word instance
-            try:
-                self.word = win32com.client.DispatchEx("Word.Application")
-            except Exception as e:
-                logger.warning(f"Failed to launch native Word.Application ({e}). Falling back to Word COM Mock...")
-                from .mock_word_com import MockWordApplication
-                self.word = MockWordApplication()
+            # 2. Launch visible desktop Word via winword.exe /w if not already running with a desktop window
+            import subprocess, time
+            desktop_wins = _get_winword_desktop_windows()
+            if not any(w.get("hwnd") for w in desktop_wins):
+                try:
+                    subprocess.Popen(
+                        ["powershell", "-NoProfile", "-Command", "Start-Process 'winword.exe' -ArgumentList '/w' -WindowStyle Normal"],
+                        shell=False,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                except Exception:
+                    pass
+                deadline = time.time() + 8.0
+                while time.time() < deadline:
+                    time.sleep(0.5)
+                    try:
+                        self.word = win32com.client.GetActiveObject("Word.Application")
+                        if any(w.get("hwnd") for w in _get_winword_desktop_windows()):
+                            break
+                    except Exception:
+                        pass
+            if self.word is None:
+                try:
+                    self.word = win32com.client.GetActiveObject("Word.Application")
+                except Exception:
+                    try:
+                        self.word = win32com.client.DispatchEx("Word.Application")
+                    except Exception as e:
+                        raise RuntimeError(f"Failed to launch native Word.Application: {e}")
 
         try:
             self.word.Visible = True
+            self.word.WindowState = 1
         except Exception:
             pass
 
         return self.word
 
+    def verify_visible(self) -> Tuple[bool, Dict[str, Any]]:
+        """Ensure Word has an active document and verify its desktop window is visible."""
+        if self.word is None:
+            return False, {"hwnd": 0, "visible": False, "error": "Word is not initialized"}
+        return activate_word_window(self.word)
+
     def open_new_document(self) -> bool:
-        """Launch Word and create a new blank document."""
+        """Launch Word and create a new blank document, ensuring desktop visibility."""
         app = self.get_or_create_app()
         try:
             self.document = app.Documents.Add()
             self.document.Activate()
             app.Visible = True
+            try:
+                app.WindowState = 1
+            except Exception:
+                pass
             self.active_file_path = None
-            logger.info("New Microsoft Word blank document created.")
+            ok_vis, vis_info = activate_word_window(app)
+            if not ok_vis:
+                raise RuntimeError(f"Word window is not visible: {vis_info}")
+            logger.info("New Microsoft Word blank document created and activated.")
             return True
         except Exception as e:
             logger.error(f"Error opening new document: {e}")
             raise
 
     def ensure_document(self) -> bool:
-        """Ensure an active Word document exists; create one if not."""
+        """Ensure an active Word document exists and is visibly activated; reuse existing if open."""
         self._ensure_com_init()
         app = self.get_or_create_app()
         if self.document is not None:
             try:
                 self.document.Activate()
                 app.Visible = True
-                return True
+                ok_vis, _ = activate_word_window(app)
+                if ok_vis:
+                    return True
             except Exception:
                 self.document = None
 
@@ -122,7 +315,9 @@ class WordController:
                     self.active_file_path = self.document.FullName
                 except Exception:
                     self.active_file_path = None
-                return True
+                ok_vis, _ = activate_word_window(app)
+                if ok_vis:
+                    return True
         except Exception:
             pass
 

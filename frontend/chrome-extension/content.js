@@ -2152,6 +2152,24 @@ async function unmuteInstagramVideo() {
     await sleep(100);
   }
 
+  // If Chrome autoplay policy blocked unmuted playback, restore muted playback so the Reel never stays paused unexpectedly
+  if (autoplayBlocked && !beforeState.paused && video.paused) {
+    try {
+      video.muted = true;
+      const restoreP = video.play();
+      if (restoreP && typeof restoreP.then === "function") await restoreP;
+      await sleep(100);
+    } catch (_) {}
+    return {
+      success: false,
+      state_verified: false,
+      autoplay_blocked: true,
+      action: "unmute",
+      actual_state: { muted: Boolean(video.muted), volume: Number(video.volume), paused: Boolean(video.paused) },
+      message: "Chrome's autoplay policy blocked unmuting without a direct click on the Instagram tab. Playback was kept running muted; please click the audio icon once to enable sound."
+    };
+  }
+
   // 11. Read and verify actual video element state after operation
   const afterMuted = Boolean(video.muted);
   const afterVolume = Number(video.volume);
@@ -2755,24 +2773,30 @@ function findActiveFacebookVideo() {
     }
     return cnt;
   };
-  const hasActionControls = (el) =>
-    Boolean(
-      el.querySelector(
-        "[aria-label*='Like' i], [aria-label*='Unlike' i], [aria-label*='Comment' i]"
-      )
-    );
+  const hasGenuineFacebookLikeControl = (el) => {
+    const btns = Array.from(el.querySelectorAll("[role='button'], button")).filter(isElementVisible);
+    for (const b of btns) {
+      const aria = (b.getAttribute("aria-label") || "").trim();
+      const txt = (b.innerText || "").trim();
+      if (/comment|reply|share|send|people|others|reacted|reactions|see who|don't like|dislike/i.test(aria)) continue;
+      if (/^(?:like|unlike|remove like|remove your like)$/i.test(aria) || /^(?:like|unlike)$/i.test(txt)) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   let container = null;
   let highestSingleVideo = bestVideo.parentElement;
   let cur = bestVideo.parentElement;
   let depth = 0;
-  while (cur && cur !== document.body && cur !== document.documentElement && depth < 16) {
+  while (cur && cur !== document.body && cur !== document.documentElement && depth < 22) {
     const vidCount = countVisibleVideos(cur);
     if (vidCount > 1) {
       break;
     }
     highestSingleVideo = cur;
-    if (hasActionControls(cur)) {
+    if (hasGenuineFacebookLikeControl(cur)) {
       container = cur;
       break;
     }
@@ -2782,6 +2806,23 @@ function findActiveFacebookVideo() {
     }
     cur = cur.parentElement;
     depth += 1;
+  }
+
+  // Facebook Reels split-column fallback: if single-video ancestor had no Like button,
+  // check up to the nearest dialog/main/Reels container only if no other visible post article owns it.
+  if (!container || !hasGenuineFacebookLikeControl(container)) {
+    let reelCur = highestSingleVideo ? highestSingleVideo.parentElement : bestVideo.parentElement;
+    let reelDepth = 0;
+    while (reelCur && reelCur !== document.body && reelCur !== document.documentElement && reelDepth < 8) {
+      const role = (reelCur.getAttribute("role") || "").toLowerCase();
+      if (hasGenuineFacebookLikeControl(reelCur)) {
+        container = reelCur;
+        break;
+      }
+      if (role === "dialog" || role === "main") break;
+      reelCur = reelCur.parentElement;
+      reelDepth += 1;
+    }
   }
 
   if (!container) {
@@ -2860,10 +2901,17 @@ async function playFacebookVideo() {
 
   try {
     await video.play();
-  } catch (_) {
+  } catch (_) {}
+
+  if (video.paused) {
     const playBtn = active.container?.querySelector("div[role='button'][aria-label*='Play' i]") ||
                     document.querySelector("div[role='button'][aria-label*='Play' i]");
-    if (playBtn) playBtn.click();
+    if (playBtn) {
+      simulateUserClick(playBtn);
+    } else {
+      simulateUserClick(video);
+      if (video.paused) dispatchFacebookKey("k", 75, video);
+    }
   }
 
   // Ensure audio was not changed
@@ -4269,7 +4317,8 @@ function getActiveSocialContainer(platform) {
 function setReactInputValue(el, text) {
   if (!el) return false;
   el.focus();
-  if (el.isContentEditable || el.getAttribute("contenteditable") === "true" || el.getAttribute("role") === "textbox") {
+  const isNativeInput = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
+  if (!isNativeInput && (el.isContentEditable || el.getAttribute("contenteditable") === "true" || el.getAttribute("role") === "textbox")) {
     let usedExecCommand = false;
     try {
       const sel = window.getSelection();
@@ -4391,19 +4440,119 @@ async function handleSocialVolume(platform, action) {
   };
 }
 
-function getLikeButtonAndState(platform, root) {
-  if (platform === "facebook") {
-    const btns = Array.from(root.querySelectorAll("[role='button'], button")).filter(isElementVisible);
-    for (const b of btns) {
-      const aria = (b.getAttribute("aria-label") || "").trim();
-      const txt = (b.innerText || "").trim();
-      const pressed = (b.getAttribute("aria-pressed") || "").toLowerCase();
-      if (/^(like|unlike|remove like)$/i.test(aria) || /^(like|unlike)$/i.test(txt) || /\b(like|unlike)\b/i.test(aria)) {
-        if (/comment|share|send|reply/i.test(aria)) continue;
-        const isLiked = pressed === "true" || /\b(unlike|remove like|liked)\b/i.test(aria) || /^unlike$/i.test(txt);
-        return { button: b, liked: isLiked };
+function getFacebookLikeButtonAndState(root, activeVideo) {
+  if (!root) {
+    return { button: null, unverified: true, reason: "no_container", candidateCount: 0 };
+  }
+  const btns = Array.from(root.querySelectorAll("[role='button'], button")).filter(isElementVisible);
+  const candidates = [];
+
+  for (const b of btns) {
+    const aria = (b.getAttribute("aria-label") || "").trim();
+    const title = (b.getAttribute("title") || "").trim();
+    const txt = (b.innerText || "").replace(/\s+/g, " ").trim();
+    const pressed = (b.getAttribute("aria-pressed") || "").trim().toLowerCase();
+
+    // Exclude reaction summaries, counts, navigation, and comment/share/reply controls
+    const combinedLabel = `${aria} ${title}`.trim();
+    if (
+      /comment|reply|share|send|people|others|reacted|reactions|see who|more|hide|don't like|dislike|\d/i.test(
+        combinedLabel
+      )
+    ) {
+      continue;
+    }
+    // Exclude nested comment-level Like buttons inside a post/dialog
+    if (
+      b.closest("[aria-label*='Comment by' i], [aria-label*='Reply by' i]") ||
+      (root.getAttribute("role") === "article" &&
+        b.closest("[role='article']") &&
+        b.closest("[role='article']") !== root)
+    ) {
+      continue;
+    }
+
+    const exactAriaLike = /^(?:like|like this(?: post| video| reel)?)$/i.test(aria);
+    const exactAriaUnlike = /^(?:unlike|remove like|remove your like|liked)$/i.test(aria);
+    const exactTitleLike = /^(?:like|like this(?: post| video| reel)?)$/i.test(title);
+    const exactTitleUnlike = /^(?:unlike|remove like|remove your like|liked)$/i.test(title);
+    const exactTextLike = /^like$/i.test(txt);
+    const exactTextUnlike = /^(?:unlike|liked)$/i.test(txt);
+
+    const isLikeCandidate =
+      exactAriaLike || exactAriaUnlike || exactTitleLike || exactTitleUnlike || (!aria && (exactTextLike || exactTextUnlike));
+    if (!isLikeCandidate) continue;
+
+    // Determine state from explicit evidence; do not rely on aria-pressed alone if label conflicts
+    let liked = null;
+    if (exactAriaUnlike || exactTitleUnlike || (!aria && exactTextUnlike)) {
+      liked = true;
+    } else if (exactAriaLike || exactTitleLike || (!aria && exactTextLike)) {
+      if (pressed === "true") {
+        liked = true;
+      } else {
+        liked = false;
       }
     }
+
+    if (liked === null) continue;
+
+    // Score candidate: prefer exact aria-label match and proximity to activeVideo
+    let score = (exactAriaLike || exactAriaUnlike) ? 100 : 50;
+    if (activeVideo && typeof activeVideo.getBoundingClientRect === "function") {
+      const vr = activeVideo.getBoundingClientRect();
+      const br = b.getBoundingClientRect();
+      const dist = Math.hypot((br.left + br.right) / 2 - (vr.left + vr.right) / 2, (br.top + br.bottom) / 2 - (vr.top + vr.bottom) / 2);
+      score -= Math.min(40, dist / 50);
+    }
+
+    candidates.push({
+      button: b,
+      liked,
+      ariaLabel: aria,
+      ariaPressed: pressed,
+      title,
+      text: txt,
+      score
+    });
+  }
+
+  if (candidates.length === 0) {
+    return { button: null, unverified: true, reason: "no_like_button", candidateCount: 0 };
+  }
+
+  // If multiple candidates exist with conflicting states and similar scores, treat as ambiguous
+  if (candidates.length > 1) {
+    candidates.sort((a, b) => b.score - a.score);
+    const top = candidates[0];
+    const conflictingNearTie = candidates.some(
+      (c) => c !== top && c.liked !== top.liked && Math.abs(top.score - c.score) < 15
+    );
+    if (conflictingNearTie) {
+      return {
+        button: null,
+        unverified: true,
+        reason: "ambiguous_like_candidates",
+        candidateCount: candidates.length
+      };
+    }
+  }
+
+  const best = candidates[0];
+  return {
+    button: best.button,
+    liked: best.liked,
+    unverified: false,
+    ariaLabel: best.ariaLabel,
+    ariaPressed: best.ariaPressed,
+    text: best.text,
+    candidateCount: candidates.length
+  };
+}
+
+function getLikeButtonAndState(platform, root, activeVideo = null) {
+  if (platform === "facebook") {
+    return getFacebookLikeButtonAndState(root, activeVideo);
   } else if (platform === "tiktok") {
     const btn = getVisibleClickable(["[data-e2e='like-icon']", "[data-e2e='browse-like-icon']", "button[aria-label*='like' i]"], root) ||
                 getVisibleClickable(["[data-e2e='like-icon']", "[data-e2e='browse-like-icon']", "button[aria-label*='like' i]"], document);
@@ -4451,24 +4600,56 @@ async function handleSocialLike(platform, action) {
   if (platform === "facebook") {
     const active = typeof findActiveFacebookVideo === "function" ? findActiveFacebookVideo() : null;
     if (!active || !active.video || !active.container) {
+      console.log("[FACEBOOK][LIKE]", {
+        platform,
+        action,
+        containerFound: false,
+        candidateCount: 0,
+        result: "UNVERIFIED"
+      });
       return {
         success: false,
         state_verified: false,
+        unverified: true,
         error: "Current Facebook video container not found.",
-        message: "I could not reliably identify the currently visible Facebook video."
+        message: "I couldn't verify the Like button for the current video."
       };
     }
     const root = active.container;
-    const info = getLikeButtonAndState("facebook", root);
-    if (!info || !info.button || !root.contains(info.button)) {
+    const initialVideoEl = active.video;
+    const initialVideoSrc = active.src || "";
+    const info = getLikeButtonAndState("facebook", root, initialVideoEl);
+    if (!info || info.unverified || !info.button || !root.contains(info.button)) {
+      console.log("[FACEBOOK][LIKE]", {
+        platform,
+        action,
+        containerTag: root.tagName,
+        containerRole: root.getAttribute("role") || "",
+        candidateCount: info ? info.candidateCount : 0,
+        reason: info ? info.reason : "missing",
+        clicked: false,
+        result: "UNVERIFIED"
+      });
       return {
         success: false,
         state_verified: false,
-        error: "Like button not found in current video container.",
-        message: "I could not find the Like button for the currently visible Facebook video."
+        unverified: true,
+        error: (info && info.reason) || "Like button not found or ambiguous in current video container.",
+        message: "I couldn't verify the Like button for the current video."
       };
     }
     if (action === "like_status") {
+      console.log("[FACEBOOK][LIKE]", {
+        platform,
+        action,
+        containerTag: root.tagName,
+        candidateCount: info.candidateCount,
+        ariaLabel: info.ariaLabel,
+        ariaPressed: info.ariaPressed,
+        initialState: info.liked ? "liked" : "unliked",
+        clicked: false,
+        result: "VERIFIED_STATUS"
+      });
       return {
         success: true,
         state_verified: true,
@@ -4478,42 +4659,115 @@ async function handleSocialLike(platform, action) {
     }
     const wantLike = action === "like" || action === "like_video";
     if (wantLike && info.liked) {
+      console.log("[FACEBOOK][LIKE]", {
+        platform,
+        action,
+        containerTag: root.tagName,
+        candidateCount: info.candidateCount,
+        ariaLabel: info.ariaLabel,
+        ariaPressed: info.ariaPressed,
+        initialState: "liked",
+        clicked: false,
+        videoChanged: false,
+        finalState: "liked",
+        result: "ALREADY_LIKED"
+      });
       return {
         success: true,
         already: true,
         state_verified: true,
         liked: true,
-        message: "This content is already liked; I did not click it again."
+        message: "This video is already liked. What next do you want to do?"
       };
     }
     if (!wantLike && !info.liked) {
+      console.log("[FACEBOOK][LIKE]", {
+        platform,
+        action,
+        containerTag: root.tagName,
+        candidateCount: info.candidateCount,
+        ariaLabel: info.ariaLabel,
+        ariaPressed: info.ariaPressed,
+        initialState: "unliked",
+        clicked: false,
+        videoChanged: false,
+        finalState: "unliked",
+        result: "ALREADY_UNLIKED"
+      });
       return {
         success: true,
         already: true,
         state_verified: true,
         liked: false,
-        message: "This content is not currently liked; no unlike action was needed."
+        message: "This video is not currently liked; no unlike action was needed."
       };
     }
+
     simulateUserClick(info.button);
-    await sleep(450);
-    const after = getLikeButtonAndState("facebook", root);
-    const verified = Boolean(after && after.liked === wantLike);
+
+    // Poll for Facebook DOM update without clicking again
+    let after = null;
+    let videoChanged = false;
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      await sleep(180);
+      const currentActive = typeof findActiveFacebookVideo === "function" ? findActiveFacebookVideo() : null;
+      if (!currentActive || !currentActive.video || !currentActive.container) {
+        videoChanged = true;
+        break;
+      }
+      const sameEl = currentActive.video === initialVideoEl;
+      const sameSrc = initialVideoSrc && currentActive.src && currentActive.src === initialVideoSrc;
+      if (!sameEl && !sameSrc) {
+        videoChanged = true;
+        break;
+      }
+      const candidateAfter = getLikeButtonAndState("facebook", currentActive.container, currentActive.video);
+      if (candidateAfter && !candidateAfter.unverified) {
+        after = candidateAfter;
+        if (after.liked === wantLike) {
+          break;
+        }
+      }
+    }
+
+    const verified = Boolean(!videoChanged && after && !after.unverified && after.liked === wantLike);
+    console.log("[FACEBOOK][LIKE]", {
+      platform,
+      action,
+      containerTag: root.tagName,
+      containerRole: root.getAttribute("role") || "",
+      candidateCount: info.candidateCount,
+      initialAriaLabel: info.ariaLabel,
+      initialAriaPressed: info.ariaPressed,
+      initialState: info.liked ? "liked" : "unliked",
+      clicked: true,
+      videoChanged,
+      finalAriaLabel: after ? after.ariaLabel : "",
+      finalAriaPressed: after ? after.ariaPressed : "",
+      finalState: after && !after.unverified ? (after.liked ? "liked" : "unliked") : "unverified",
+      result: verified ? "VERIFIED_SUCCESS" : "VERIFICATION_FAILED"
+    });
+
     if (!verified) {
       return {
         success: false,
         state_verified: false,
-        liked: after ? after.liked : info.liked,
+        unverified: true,
+        video_changed: videoChanged,
+        liked: after && !after.unverified ? after.liked : info.liked,
         message: wantLike
-          ? "I clicked Like on the current video, but could not verify that the Like state changed."
-          : "I clicked Unlike on the current video, but could not verify that the like was removed."
+          ? "I couldn't like this video. The Like action could not be verified."
+          : "I couldn't unlike this video. The Unlike action could not be verified."
       };
     }
     return {
       success: true,
       state_verified: true,
       liked: after.liked,
-      message: wantLike ? "Liked the current Facebook video and verified its state." : "Removed like from the current Facebook video and verified its state."
+      message: wantLike
+        ? "Your video is liked. What next do you want to do?"
+        : "Removed like from the current Facebook video and verified its state."
     };
   }
 
@@ -5069,7 +5323,7 @@ async function handleSocialShare(platform, action, payload = {}) {
         .filter(t => t && !/^\+\d+$/.test(t) && t.length >= 2 && t.length <= 80);
       const headerTxt = hCands.join(" ").toLowerCase();
       if (recName && !headerTxt.includes(recName.toLowerCase())) {
-        const rows = Array.from(document.querySelectorAll("[role='grid'] [role='row'], [role='list'] [role='listitem'], a[href*='/t/']")).filter(isElementVisible);
+        const rows = Array.from(document.querySelectorAll("[role='grid'] [role='row'], [role='list'] [role='listitem'], [aria-label='Thread list'] [role='button'], a[href*='/t/'], a[href*='/direct/t/']")).filter(isElementVisible);
         const matchRow = rows.find((r) => (r.innerText || r.getAttribute("aria-label") || "").toLowerCase().includes(recName.toLowerCase()));
         if (matchRow) {
           simulateUserClick(matchRow);
@@ -5193,6 +5447,11 @@ async function handleSocialComments(platform, action, payload) {
     };
 
     if (action === "open_comments") {
+      const alreadyOpen = findFacebookCommentInput();
+      if (alreadyOpen && isElementVisible(alreadyOpen)) {
+        alreadyOpen.focus();
+        return { success: true, state_verified: true, message: "The comment box is open. What would you like to comment?" };
+      }
       const commentBtnSelectors = ["[aria-label*='Comment' i]", "svg[aria-label*='Comment' i]"];
       const btn = getVisibleClickable(commentBtnSelectors, root) ||
                   findButtonByText([/^comments?$/i, /^view.*comments?$/i, /^add a comment/i], root);
@@ -5421,12 +5680,17 @@ async function handleSocialComments(platform, action, payload) {
     if (!input) {
       return { success: false, state_verified: false, message: "Could not find a visible comment input box." };
     }
-    const existingText = (input.innerText || input.textContent || input.value || "").trim();
+    const readInputVal = (el) => {
+      if (!el) return "";
+      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return (el.value || "").trim();
+      return (el.innerText || el.textContent || el.value || "").trim();
+    };
+    const existingText = readInputVal(input);
     if (existingText !== text) {
       setReactInputValue(input, text);
-      await sleep(300);
+      await sleep(350);
     }
-    const liveAfterInsert = (input.innerText || input.textContent || input.value || "").trim();
+    const liveAfterInsert = readInputVal(input);
     if (action === "write_comment") {
       const matched = liveAfterInsert.includes(text);
       return {
@@ -5512,7 +5776,7 @@ async function handleSocialInbox(platform, action, payload) {
   if (action === "inbox_list_chats") {
     const ignoreLine = /^(pinned|chats|communities|requests|marketplace|archive|unread|active|active now|new message|settings|back|you:|sent|seen|\d+[smhdw])$/i;
     const extractChats = () => {
-      const rows = Array.from(document.querySelectorAll("[role='grid'] [role='row'], [role='list'] [role='listitem'], div[role='listitem'], [aria-label*='Chats' i] [role='button'], [role='list'] [role='button'], a[href*='/direct/t/'], a[href*='/t/']"))
+      const rows = Array.from(document.querySelectorAll("[role='grid'] [role='row'], [role='list'] [role='listitem'], div[role='listitem'], [aria-label='Thread list'] [role='button'], [aria-label*='Chats' i] [role='button'], [role='list'] [role='button'], a[href*='/direct/t/'], a[href*='/t/']"))
         .filter(isElementVisible)
         .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
       const list = [];
@@ -5564,7 +5828,7 @@ async function handleSocialInbox(platform, action, payload) {
     if (!recipient) return { success: false, state_verified: false, message: "No recipient name provided." };
 
     const findSidebarMatches = () => {
-      const rawCandidates = Array.from(document.querySelectorAll("[role='grid'] [role='row'], [role='list'] [role='listitem'], [role='option'], a[href*='/t/'], a[href*='/direct/t/']"))
+      const rawCandidates = Array.from(document.querySelectorAll("[role='grid'] [role='row'], [role='list'] [role='listitem'], [aria-label='Thread list'] [role='button'], [role='option'], a[href*='/t/'], a[href*='/direct/t/']"))
         .filter(el => isElementVisible(el) && (el.innerText || el.getAttribute("aria-label") || "").toLowerCase().includes(recipient.toLowerCase()));
       const list = [];
       const seen = new Set();
